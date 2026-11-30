@@ -1,5 +1,13 @@
 """Game-theory core: LP solver, metrics, double oracle, Stackelberg, bootstrap."""
 
+from gg.game.double_oracle import (
+    DOROUND_COLUMNS,
+    DOResult,
+    DORound,
+    DOState,
+    MatrixGame,
+    run_double_oracle,
+)
 from gg.game.lp import (
     DualityGapError,
     NoAdmissibleDefenseError,
@@ -23,7 +31,12 @@ from gg.game.metrics import (
 )
 
 __all__ = [
+    "DOROUND_COLUMNS",
     "BRGap",
+    "DOResult",
+    "DORound",
+    "DOState",
+    "MatrixGame",
     "DualityGapError",
     "NoAdmissibleDefenseError",
     "ZeroSumSolution",
@@ -36,6 +49,7 @@ __all__ = [
     "exploitability_attacker",
     "exploitability_defender",
     "randomization_gain",
+    "run_double_oracle",
     "solve_zero_sum",
     "support",
     "support_size",
