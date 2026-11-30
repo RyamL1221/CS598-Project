@@ -16,7 +16,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import linprog
 
-from gg.game._validation import NoAdmissibleDefenseError, _check_inputs
+from gg.game._highs import HIGHS_OPTIONS
+from gg.game._validation import NoAdmissibleDefenseError, _check_inputs, _clean_mixture
 
 __all__ = [
     "DualityGapError",
@@ -27,13 +28,6 @@ __all__ = [
     "randomization_gain",
     "solve_zero_sum",
 ]
-
-# Tight HiGHS tolerances: the defaults (1e-7) are too loose for 1e-8 agreement with
-# analytic values and for the strong-duality check.
-_HIGHS_OPTIONS = {
-    "primal_feasibility_tolerance": 1e-10,
-    "dual_feasibility_tolerance": 1e-10,
-}
 
 
 class DualityGapError(RuntimeError):
@@ -63,15 +57,6 @@ class ZeroSumSolution:
         return self.defender_value - self.attacker_value
 
 
-def _clean_mixture(p: np.ndarray) -> np.ndarray:
-    """Clip tiny negative LP noise to zero and renormalize to sum to one."""
-    p = np.clip(np.asarray(p, dtype=float), 0.0, None)
-    total = p.sum()
-    if total <= 0:
-        raise RuntimeError("LP returned an all-zero mixture")
-    return p / total
-
-
 def _solve_row_player(M: np.ndarray) -> np.ndarray:
     """Maximin mixture for the row player of payoff matrix ``M`` (row maximizes).
 
@@ -88,7 +73,7 @@ def _solve_row_player(M: np.ndarray) -> np.ndarray:
     bounds = [(0.0, None)] * m + [(None, None)]
     res = linprog(
         c, A_ub=A_ub, b_ub=b_ub, A_eq=A_eq, b_eq=b_eq, bounds=bounds,
-        method="highs", options=_HIGHS_OPTIONS,
+        method="highs", options=HIGHS_OPTIONS,
     )  # fmt: skip
     if not res.success:
         raise RuntimeError(f"LP failed (status {res.status}): {res.message}")

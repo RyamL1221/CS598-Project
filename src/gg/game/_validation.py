@@ -64,3 +64,12 @@ def _check_mixture(
         raise ValueError(f"{name} must sum to 1 (got {total:.10g})")
     arr = np.clip(arr, 0.0, None)
     return arr / arr.sum() if renormalize else arr
+
+
+def _clean_mixture(p: np.ndarray) -> np.ndarray:
+    """Clip tiny negative LP noise to zero and renormalize to sum to one."""
+    p = np.clip(np.asarray(p, dtype=float), 0.0, None)
+    total = p.sum()
+    if total <= 0:
+        raise RuntimeError("LP returned an all-zero mixture")
+    return p / total

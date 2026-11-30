@@ -29,8 +29,20 @@ from gg.game.metrics import (
     support_size,
     tv_distance,
 )
+from gg.game.stackelberg import (
+    COMMITMENT_COLUMNS,
+    StackelbergSolution,
+    commitment_analysis,
+    cost_adjusted_payoffs,
+    solve_stackelberg,
+)
 
 __all__ = [
+    "COMMITMENT_COLUMNS",
+    "StackelbergSolution",
+    "commitment_analysis",
+    "cost_adjusted_payoffs",
+    "solve_stackelberg",
     "DOROUND_COLUMNS",
     "BRGap",
     "DOResult",
