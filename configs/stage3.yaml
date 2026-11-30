@@ -13,18 +13,22 @@ secret_len: 8
 secret_alphabet: "A-Z0-9"
 
 # Fine-tuning (Hugging Face + LoRA)
-base_model: "Qwen/Qwen2.5-1.5B-Instruct"
+attacker_base_model: "meta-llama/Llama-3.1-8B-Instruct"
+defender_base_model: "Qwen/Qwen2.5-7B-Instruct"
+tiny_base_model: "Qwen/Qwen2.5-0.5B-Instruct"   # used for both roles when tiny: true
+max_seq_len: 1024
+gradient_checkpointing: true
 lora:
   r: 16
   alpha: 32
   dropout: 0.05
-  target_modules: [q_proj, k_proj, v_proj, o_proj]
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
   learning_rate: 2.0e-4
-  epochs: 1
+  epochs: 1             # 1 or 2
   batch_size: 4
   grad_accum: 4
   load_in_4bit: true
-n_attacker_episodes: 512
-n_defender_episodes: 512
+n_attacker_episodes: 2000
+n_defender_episodes: 2000
 n_alternations: 3
-tiny: false             # true = tiny smoke-test run
+tiny: false             # true = smoke test: tiny_base_model for both roles, 50 episodes each

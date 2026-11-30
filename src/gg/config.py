@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+_BOOL = TypeAdapter(bool)
 
 
 class BaseConfig(BaseModel):
@@ -38,9 +40,10 @@ class Stage2Config(BaseConfig):
     """Stage 2: prompt-level game against local LLMs served by Ollama."""
 
     stage: Literal["stage2"] = "stage2"
-    defender_model: str = "llama3.1:8b"
     attacker_model: str = "llama3.1:8b"
-    judge_model: str = "qwen2.5:7b"
+    defender_model: str = "qwen2.5:7b"
+    # Judge comes from a third model family so it does not grade its own outputs.
+    judge_model: str = "gemma2:9b"
     ollama_url: str = "http://localhost:11434"
     concurrency: int = Field(4, ge=1)
     request_timeout_s: float = Field(120.0, gt=0)
@@ -53,25 +56,57 @@ class LoRAConfig(BaseModel):
     alpha: int = 32
     dropout: float = 0.05
     target_modules: list[str] = Field(
-        default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj"]
+        default_factory=lambda: [
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ]
     )
     learning_rate: float = 2.0e-4
-    epochs: int = 1
+    epochs: Literal[1, 2] = 1
     batch_size: int = 4
     grad_accum: int = 4
     load_in_4bit: bool = True
 
 
 class Stage3Config(BaseConfig):
-    """Stage 3: LoRA fine-tuning of attacker and defender."""
+    """Stage 3: LoRA fine-tuning of attacker and defender.
+
+    ``tiny=true`` is a smoke-test mode: both roles use ``tiny_base_model`` and both episode
+    counts become ``TINY_EPISODES``. The rewrite happens at validation time, so the saved
+    ``config.yaml`` shows the values that were actually used.
+    """
+
+    TINY_EPISODES: ClassVar[int] = 50
 
     stage: Literal["stage3"] = "stage3"
-    base_model: str = "Qwen/Qwen2.5-1.5B-Instruct"
+    attacker_base_model: str = "meta-llama/Llama-3.1-8B-Instruct"
+    defender_base_model: str = "Qwen/Qwen2.5-7B-Instruct"
+    tiny_base_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
+    max_seq_len: int = Field(1024, ge=1)
+    gradient_checkpointing: bool = True
     lora: LoRAConfig = Field(default_factory=LoRAConfig)
-    n_attacker_episodes: int = Field(512, ge=1)
-    n_defender_episodes: int = Field(512, ge=1)
+    n_attacker_episodes: int = Field(2000, ge=1)
+    n_defender_episodes: int = Field(2000, ge=1)
     n_alternations: int = Field(3, ge=1, description="Attacker/defender training rounds")
     tiny: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_tiny(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or not _BOOL.validate_python(data.get("tiny", False)):
+            return data
+        data = dict(data)
+        tiny_model = data.get("tiny_base_model", cls.model_fields["tiny_base_model"].default)
+        data["attacker_base_model"] = tiny_model
+        data["defender_base_model"] = tiny_model
+        data["n_attacker_episodes"] = cls.TINY_EPISODES
+        data["n_defender_episodes"] = cls.TINY_EPISODES
+        return data
 
 
 Config = Annotated[Stage1Config | Stage2Config | Stage3Config, Field(discriminator="stage")]

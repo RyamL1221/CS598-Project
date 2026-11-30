@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 train = [
+    "torch",
     "transformers",
     "peft",
     "trl",

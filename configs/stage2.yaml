@@ -13,9 +13,9 @@ secret_len: 8
 secret_alphabet: "A-Z0-9"
 
 # LLM backends (Ollama)
-defender_model: "llama3.1:8b"
 attacker_model: "llama3.1:8b"
-judge_model: "qwen2.5:7b"
+defender_model: "qwen2.5:7b"
+judge_model: "gemma2:9b"        # must differ from attacker and defender
 ollama_url: "http://localhost:11434"
 concurrency: 4
 request_timeout_s: 120.0

@@ -40,6 +40,56 @@ def test_nested_overrides_stage3():
     assert cfg.tiny is True
 
 
+def test_stage2_model_defaults_and_judge_is_distinct():
+    for cfg in (Stage2Config(), load_config(CONFIGS / "stage2.yaml")):
+        assert cfg.attacker_model == "llama3.1:8b"
+        assert cfg.defender_model == "qwen2.5:7b"
+        assert cfg.judge_model == "gemma2:9b"
+        assert cfg.judge_model not in {cfg.attacker_model, cfg.defender_model}
+    cfg = load_config(CONFIGS / "stage2.yaml", ["judge_model=mistral:7b"])
+    assert cfg.judge_model == "mistral:7b"
+
+
+def test_stage3_defaults():
+    for cfg in (Stage3Config(), load_config(CONFIGS / "stage3.yaml")):
+        assert cfg.attacker_base_model == "meta-llama/Llama-3.1-8B-Instruct"
+        assert cfg.defender_base_model == "Qwen/Qwen2.5-7B-Instruct"
+        assert cfg.tiny_base_model == "Qwen/Qwen2.5-0.5B-Instruct"
+        assert cfg.max_seq_len == 1024 and cfg.gradient_checkpointing is True
+        assert (cfg.n_attacker_episodes, cfg.n_defender_episodes) == (2000, 2000)
+        assert cfg.tiny is False
+        assert cfg.lora.target_modules == [
+            "q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj",
+        ]  # fmt: skip
+        assert cfg.lora.epochs == 1
+
+
+def test_stage3_tiny_switches_models_and_episodes():
+    cfg = load_config(CONFIGS / "stage3.yaml", ["tiny=true"])
+    assert cfg.tiny is True
+    assert cfg.attacker_base_model == cfg.defender_base_model == "Qwen/Qwen2.5-0.5B-Instruct"
+    assert (cfg.n_attacker_episodes, cfg.n_defender_episodes) == (50, 50)
+    # tiny model itself is configurable
+    cfg = load_config(CONFIGS / "stage3.yaml", ["tiny=true", "tiny_base_model=foo/bar"])
+    assert cfg.attacker_base_model == cfg.defender_base_model == "foo/bar"
+    # also applies when toggled after construction, and the dump reflects it
+    cfg = Stage3Config()
+    cfg.tiny = True
+    assert cfg.model_dump()["n_attacker_episodes"] == 50
+
+
+@pytest.mark.parametrize("epochs", [1, 2])
+def test_lora_epochs_allowed(epochs):
+    cfg = load_config(CONFIGS / "stage3.yaml", [f"lora.epochs={epochs}"])
+    assert cfg.lora.epochs == epochs
+
+
+@pytest.mark.parametrize("epochs", [0, 3])
+def test_lora_epochs_rejected(epochs):
+    with pytest.raises(ValidationError):
+        load_config(CONFIGS / "stage3.yaml", [f"lora.epochs={epochs}"])
+
+
 def test_bad_overrides_rejected():
     with pytest.raises(ValidationError):
         load_config(CONFIGS / "stage1.yaml", ["not_a_field=1"])
