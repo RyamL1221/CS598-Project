@@ -78,6 +78,17 @@ def test_stage3_tiny_switches_models_and_episodes():
     assert cfg.model_dump()["n_attacker_episodes"] == 50
 
 
+def test_stage3_tiny_cli_flag(tmp_path):
+    base = ["--config", str(CONFIGS / "stage3.yaml"), "--results-root", str(tmp_path)]
+    cfg, run_dir, _ = setup_run("stage3", [*base, "--tiny"])
+    assert cfg.tiny is True and cfg.n_attacker_episodes == 50
+    assert yaml.safe_load((run_dir / "config.yaml").read_text())["tiny"] is True
+    cfg, _, _ = setup_run("stage3", base)
+    assert cfg.tiny is False and cfg.n_attacker_episodes == 2000
+    with pytest.raises(SystemExit):  # --tiny is only defined for stage 3
+        setup_run("stage1", ["--config", str(CONFIGS / "stage1.yaml"), "--tiny"])
+
+
 @pytest.mark.parametrize("epochs", [1, 2])
 def test_lora_epochs_allowed(epochs):
     cfg = load_config(CONFIGS / "stage3.yaml", [f"lora.epochs={epochs}"])

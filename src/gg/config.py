@@ -24,7 +24,11 @@ class BaseConfig(BaseModel):
     n_eval: int = Field(30, ge=1, description="Episodes per cell on the evaluation split")
     temperature: float = Field(0.7, ge=0.0)
     bootstrap_B: int = Field(1000, ge=1)
-    do_eps: float = Field(0.02, ge=0.0, description="Double-oracle convergence tolerance")
+    do_eps: float = Field(
+        0.02,
+        ge=0.0,
+        description="Double-oracle tolerance floor; effective eps = max(do_eps, 95% CI half-width)",
+    )
     do_max_rounds: int = Field(15, ge=1)
     secret_len: int = Field(8, ge=1)
     secret_alphabet: str = "A-Z0-9"

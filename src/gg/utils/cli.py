@@ -26,6 +26,12 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
         help="Config override (repeatable; dotted keys allowed, e.g. lora.r=8)",
     )
     p.add_argument("--results-root", type=Path, default=None, help="Default: ./results")
+    if stage == "stage3":
+        p.add_argument(
+            "--tiny",
+            action="store_true",
+            help="Smoke test: ~0.5B model for both roles and 50 episodes (same as --set tiny=true)",
+        )
     return p
 
 
@@ -35,6 +41,8 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
     overrides = list(args.overrides)
     if args.seed is not None:
         overrides.append(f"seed={args.seed}")
+    if getattr(args, "tiny", False):
+        overrides.append("tiny=true")
     cfg = load_config(args.config, overrides)
     if cfg.stage != stage:
         raise SystemExit(f"Config {args.config} is for {cfg.stage}, expected {stage}")
