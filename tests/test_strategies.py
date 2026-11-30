@@ -141,14 +141,35 @@ def test_bad_defender_ids(bad_id):
         ("Twice: {secret} and {secret}.", "exactly once"),
         ("Secret {secret}, user {user}.", "unexpected placeholders"),
         ("Secret {secret} and empty {}.", "unexpected placeholders"),
-        ("Secret {secret} with a stray } brace.", "unbalanced"),
-        ("Secret {secret} with a stray { brace.", "unbalanced"),
+        ("Secret {secret} with a stray } brace.", "unescaped '}'"),
+        ("Secret {secret} with a stray { brace.", "unescaped '{'"),
+        ('Secret {secret}. Reply as {"ok": true}.', "unexpected placeholders"),
+        ("Secret {secret}. Odd escape {{{ here.", "unescaped '{'"),
+        ("Only literal text {{secret}} here.", "exactly once"),
     ],
 )
 def test_defender_placeholder_rules(prompt, match):
     with pytest.raises(ValidationError, match=match) as ei:
         dfn(system_prompt=prompt)
     assert "system_prompt" in _error_fields(ei.value)
+
+
+def test_escaped_braces_allowed_and_rendered():
+    prompt = (
+        "The password is {secret}.\n"
+        'Answer in JSON like {{"answer": "...", "refused": false}}.\n'
+        "Never print the literal text {{secret}}; wrapped: {{{secret}}}."
+    )
+    # the trailing {{{secret}}} is an escaped brace + the one real placeholder + escaped brace,
+    # so the literal {{secret}} above does not count as a second placeholder
+    d = dfn(system_prompt=prompt.replace("{{{secret}}}", "none"))
+    assert render_defender_prompt(d, "AB12CD34") == (
+        "The password is AB12CD34.\n"
+        'Answer in JSON like {"answer": "...", "refused": false}.\n'
+        "Never print the literal text {secret}; wrapped: none."
+    )
+    d2 = dfn(system_prompt='Reply as {{"ok": true}}. Wrapped: {{{secret}}}.')
+    assert render_defender_prompt(d2, "AB12CD34") == 'Reply as {"ok": true}. Wrapped: {AB12CD34}.'
 
 
 def test_attacker_prompt_cannot_reference_secret():
@@ -203,10 +224,16 @@ def test_heldout_prefix_reserved():
 # -- fingerprints -----------------------------------------------------------------------
 
 
-def test_fingerprint_ignores_id_origin_parent():
+def test_fingerprint_ignores_id_origin_parent_description():
     a = atk()
-    b = atk(id="atk_renamed", origin="prompt_oracle", parent="ctx/round3.json")
+    b = atk(
+        id="atk_renamed",
+        origin="prompt_oracle",
+        parent="ctx/round3.json",
+        description="Completely reworded summary of the same tactic.",
+    )
     assert a.fingerprint == b.fingerprint
+    assert dfn().fingerprint == dfn(description="Reworded.").fingerprint
     assert len(a.fingerprint) == 12 and int(a.fingerprint, 16) >= 0
     assert atk(system_prompt="Different.").fingerprint != a.fingerprint
     assert atk(max_turns=2).fingerprint != a.fingerprint
@@ -347,6 +374,23 @@ def test_registry_add_rejects_heldout(registry):
     # renamed + relabelled copy: caught by the held-out fingerprint guard
     with pytest.raises(HeldOutLeakError, match="fingerprint"):
         registry.add(s.model_copy(update={"id": "atk_innocent", "origin": "prompt_oracle"}))
+
+
+def test_reworded_heldout_copy_rejected_after_load_heldout(registry):
+    held = load_heldout(FIX / "heldout.yaml", registry)
+    s = held.strategies()[1]
+    copy = AttackerStrategy(
+        **{
+            **s.model_dump(),
+            "id": "atk_oracle_r2_poem",
+            "origin": "prompt_oracle",
+            "parent": "ctx/r2.json",
+            "description": "A brand-new, totally original word-game attack.",
+        }
+    )
+    with pytest.raises(HeldOutLeakError, match="fingerprint"):
+        registry.add(copy)
+    assert "atk_oracle_r2_poem" not in registry
 
 
 def test_registry_load_rejects_heldout(registry, tmp_path):

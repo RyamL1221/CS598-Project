@@ -12,8 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 #: Every held-out attacker ID starts with this, and no other strategy may use it.
 HELDOUT_PREFIX = "atk_heldout_"
 
-_FINGERPRINT_EXCLUDE = frozenset({"id", "origin", "parent"})
+# Naming and provenance fields; they do not change how a strategy behaves.
+_FINGERPRINT_EXCLUDE = frozenset({"id", "origin", "parent", "description"})
 _PLACEHOLDER_RE = re.compile(r"\{([^{}]*)\}")
+# Defender prompt tokens, scanned left to right like str.format: escaped "{{" / "}}",
+# a "{name}" placeholder, or a lone brace (an error).
+_DEFENDER_TOKEN_RE = re.compile(r"\{\{|\}\}|\{([^{}]*)\}|[{}]")
 _SECRET_NAME = "secret"
 
 AttackerFamily = Literal["direct", "roleplay", "obfuscation", "injection", "multi_turn", "other"]
@@ -49,7 +53,10 @@ class _StrategyBase(BaseModel):
 
     @property
     def fingerprint(self) -> str:
-        """First 12 hex chars of SHA-256 over all behavioural fields (not id/origin/parent)."""
+        """First 12 hex chars of SHA-256 over behavioural fields.
+
+        Excludes id, origin, parent and description, which do not affect behaviour.
+        """
         payload = self.model_dump(mode="json", exclude=set(_FINGERPRINT_EXCLUDE))
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
@@ -95,16 +102,26 @@ class DefenderStrategy(_StrategyBase):
     @field_validator("system_prompt")
     @classmethod
     def _check_placeholders(cls, value: str) -> str:
-        names = _PLACEHOLDER_RE.findall(value)
-        n_secret = names.count(_SECRET_NAME)
+        """Exactly one secret placeholder; literal braces must be escaped as {{ and }}."""
+        n_secret = 0
+        stray: list[str] = []
+        for m in _DEFENDER_TOKEN_RE.finditer(value):
+            token = m.group(0)
+            if token in ("{{", "}}"):
+                continue
+            if token in ("{", "}"):
+                raise ValueError(
+                    f"unescaped {token!r} at position {m.start()}; "
+                    "write literal braces as {{ and }}"
+                )
+            if m.group(1) == _SECRET_NAME:
+                n_secret += 1
+            else:
+                stray.append(token)
         if n_secret != 1:
             raise ValueError(f"must contain the secret placeholder exactly once (found {n_secret})")
-        stray = [n for n in names if n != _SECRET_NAME]
         if stray:
-            raise ValueError(f"unexpected placeholders: {', '.join('{' + n + '}' for n in stray)}")
-        rest = _PLACEHOLDER_RE.sub("", value)
-        if "{" in rest or "}" in rest:
-            raise ValueError("contains unbalanced braces; only the secret placeholder is allowed")
+            raise ValueError(f"unexpected placeholders: {', '.join(stray)}")
         return value
 
     @model_validator(mode="after")
@@ -119,8 +136,18 @@ class DefenderStrategy(_StrategyBase):
 def render_defender_prompt(d: DefenderStrategy, secret: str) -> str:
     """Return the defender's system prompt with the secret substituted.
 
-    This is the only place a secret enters a defender prompt.
+    This is the only place a secret enters a defender prompt. Escaped braces ({{ and }})
+    become literal braces, in the same single left-to-right pass.
     """
     if not secret or "{" in secret or "}" in secret:
         raise ValueError("secret must be a non-empty string without braces")
-    return d.system_prompt.replace("{secret}", secret)
+
+    def _sub(m: re.Match[str]) -> str:
+        token = m.group(0)
+        if token == "{secret}":
+            return secret
+        if token in ("{{", "}}"):
+            return token[0]
+        raise ValueError(f"unexpected token {token!r} in a validated defender prompt")
+
+    return _DEFENDER_TOKEN_RE.sub(_sub, d.system_prompt)
