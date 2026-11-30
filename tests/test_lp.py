@@ -94,25 +94,10 @@ def test_none_mask_equals_all_true():
 # -- property tests ---------------------------------------------------------------------
 
 
-def _random_cases(n=200, seed=0):
-    rng = np.random.default_rng(seed)
-    fixed = [(1, 6), (6, 1), (1, 1), (3, 7), (25, 25)]
-    for i in range(n):
-        shape = fixed[i] if i < len(fixed) else tuple(rng.integers(1, 26, size=2))
-        if i >= len(fixed) and i % 10 == 0:
-            shape = fixed[i % len(fixed)]
-        U = rng.uniform(size=shape)
-        mask = None
-        if i % 2 == 1 and shape[1] > 1:  # half the cases use a random non-empty mask
-            mask = rng.uniform(size=shape[1]) < 0.7
-            mask[rng.integers(shape[1])] = True
-        yield i, U, mask
-
-
-def test_random_matrices_properties():
+def test_random_matrices_properties(random_games):
     start = time.perf_counter()
     shapes = set()
-    for i, U, mask in _random_cases():
+    for i, U, mask in random_games:
         shapes.add(U.shape)
         sol = solve_zero_sum(U, mask)
         m = np.ones(U.shape[1], dtype=bool) if mask is None else mask

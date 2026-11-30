@@ -9,13 +9,35 @@ from gg.game.lp import (
     randomization_gain,
     solve_zero_sum,
 )
+from gg.game.metrics import (
+    BRGap,
+    best_response_attacker,
+    best_response_defender,
+    br_gap,
+    embed,
+    exploitability_attacker,
+    exploitability_defender,
+    support,
+    support_size,
+    tv_distance,
+)
 
 __all__ = [
+    "BRGap",
     "DualityGapError",
     "NoAdmissibleDefenseError",
     "ZeroSumSolution",
     "best_pure_attack",
     "best_pure_defense",
+    "best_response_attacker",
+    "best_response_defender",
+    "br_gap",
+    "embed",
+    "exploitability_attacker",
+    "exploitability_defender",
     "randomization_gain",
     "solve_zero_sum",
+    "support",
+    "support_size",
+    "tv_distance",
 ]

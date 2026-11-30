@@ -16,16 +16,24 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.optimize import linprog
 
+from gg.game._validation import NoAdmissibleDefenseError, _check_inputs
+
+__all__ = [
+    "DualityGapError",
+    "NoAdmissibleDefenseError",
+    "ZeroSumSolution",
+    "best_pure_attack",
+    "best_pure_defense",
+    "randomization_gain",
+    "solve_zero_sum",
+]
+
 # Tight HiGHS tolerances: the defaults (1e-7) are too loose for 1e-8 agreement with
 # analytic values and for the strong-duality check.
 _HIGHS_OPTIONS = {
     "primal_feasibility_tolerance": 1e-10,
     "dual_feasibility_tolerance": 1e-10,
 }
-
-
-class NoAdmissibleDefenseError(ValueError):
-    """The admissibility mask removes every defender column."""
 
 
 class DualityGapError(RuntimeError):
@@ -53,35 +61,6 @@ class ZeroSumSolution:
     @property
     def duality_gap(self) -> float:
         return self.defender_value - self.attacker_value
-
-
-def _check_inputs(
-    U: np.ndarray, admissible_mask: np.ndarray | None = None
-) -> tuple[np.ndarray, np.ndarray]:
-    """Validate and normalize ``(U, mask)``. Returns a float copy of U and a bool mask."""
-    U = np.asarray(U)
-    if U.ndim != 2:
-        raise ValueError(f"U must be a 2-D array, got shape {U.shape}")
-    if U.shape[0] < 1 or U.shape[1] < 1:
-        raise ValueError(f"U needs at least one row and one column, got shape {U.shape}")
-    if not (np.issubdtype(U.dtype, np.number) or U.dtype == bool):
-        raise ValueError(f"U must be numeric, got dtype {U.dtype}")
-    U = U.astype(float)
-    if not np.all(np.isfinite(U)):
-        raise ValueError("U contains NaN or infinite entries")
-
-    n_cols = U.shape[1]
-    if admissible_mask is None:
-        mask = np.ones(n_cols, dtype=bool)
-    else:
-        mask = np.asarray(admissible_mask)
-        if mask.dtype != bool:
-            raise ValueError(f"admissible_mask must be a bool array, got dtype {mask.dtype}")
-        if mask.shape != (n_cols,):
-            raise ValueError(f"admissible_mask must have shape ({n_cols},), got {mask.shape}")
-    if not mask.any():
-        raise NoAdmissibleDefenseError("no admissible defender column")
-    return U, mask
 
 
 def _clean_mixture(p: np.ndarray) -> np.ndarray:
