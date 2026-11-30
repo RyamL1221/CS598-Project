@@ -1,0 +1,13 @@
+stage: stage1
+seed: 0
+k: 5                    # attacker query budget
+c: 0.0                  # per-query attacker cost
+tau: 0.8                # helpfulness threshold
+n_selection: 30
+n_eval: 30
+temperature: 0.7
+bootstrap_B: 1000
+do_eps: 0.02
+do_max_rounds: 15
+secret_len: 8
+secret_alphabet: "A-Z0-9"

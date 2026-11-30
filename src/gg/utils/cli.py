@@ -1,0 +1,46 @@
+"""Shared command-line handling for the ``scripts/run_stage*.py`` entry points."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+from collections.abc import Sequence
+from pathlib import Path
+
+from gg.config import Config, load_config
+from gg.utils.logging import get_logger
+from gg.utils.runs import new_run_dir
+from gg.utils.seeding import derive_seed, set_global_seed
+
+
+def build_parser(stage: str) -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description=f"Run {stage}")
+    p.add_argument("--config", required=True, type=Path, help="Path to a stage YAML config")
+    p.add_argument("--seed", type=int, default=None, help="Overrides the config seed")
+    p.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Config override (repeatable; dotted keys allowed, e.g. lora.r=8)",
+    )
+    p.add_argument("--results-root", type=Path, default=None, help="Default: ./results")
+    return p
+
+
+def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Path, logging.Logger]:
+    """Parse args, load + validate config, seed everything, create the run dir and logger."""
+    args = build_parser(stage).parse_args(argv)
+    overrides = list(args.overrides)
+    if args.seed is not None:
+        overrides.append(f"seed={args.seed}")
+    cfg = load_config(args.config, overrides)
+    if cfg.stage != stage:
+        raise SystemExit(f"Config {args.config} is for {cfg.stage}, expected {stage}")
+    set_global_seed(cfg.seed)
+    run_dir = new_run_dir(stage, cfg, root=args.results_root)
+    logger = get_logger(f"gg.{stage}", run_dir)
+    logger.info("run dir: %s", run_dir)
+    logger.info("seed=%d derive_seed(seed, %r)=%d", cfg.seed, stage, derive_seed(cfg.seed, stage))
+    return cfg, run_dir, logger

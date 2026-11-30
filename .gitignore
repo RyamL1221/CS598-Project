@@ -1,0 +1,25 @@
+# Experiment outputs
+results/
+
+# Environments / caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# Model artifacts
+*.ckpt
+*.safetensors
+adapters/
+lora_adapters/
+checkpoints/
+**/adapter_*/
+
+# OS / editor
+.DS_Store
+.vscode/

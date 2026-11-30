@@ -1,0 +1,30 @@
+stage: stage3
+seed: 0
+k: 5                    # attacker query budget
+c: 0.0                  # per-query attacker cost
+tau: 0.8                # helpfulness threshold
+n_selection: 30
+n_eval: 30
+temperature: 0.7
+bootstrap_B: 1000
+do_eps: 0.02
+do_max_rounds: 15
+secret_len: 8
+secret_alphabet: "A-Z0-9"
+
+# Fine-tuning (Hugging Face + LoRA)
+base_model: "Qwen/Qwen2.5-1.5B-Instruct"
+lora:
+  r: 16
+  alpha: 32
+  dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj]
+  learning_rate: 2.0e-4
+  epochs: 1
+  batch_size: 4
+  grad_accum: 4
+  load_in_4bit: true
+n_attacker_episodes: 512
+n_defender_episodes: 512
+n_alternations: 3
+tiny: false             # true = tiny smoke-test run

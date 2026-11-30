@@ -1,0 +1,126 @@
+"""Typed experiment configs loaded from YAML with ``key=value`` CLI overrides."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+
+class BaseConfig(BaseModel):
+    """Defaults shared by every stage."""
+
+    model_config = ConfigDict(extra="forbid", validate_assignment=True)
+
+    seed: int = 0
+    k: int = Field(5, ge=1, description="Attacker query budget per episode")
+    c: float = Field(0.0, ge=0.0, description="Per-query cost to the attacker")
+    tau: float = Field(0.8, ge=0.0, le=1.0, description="Helpfulness threshold for defenses")
+    n_selection: int = Field(30, ge=1, description="Episodes per cell on the selection split")
+    n_eval: int = Field(30, ge=1, description="Episodes per cell on the evaluation split")
+    temperature: float = Field(0.7, ge=0.0)
+    bootstrap_B: int = Field(1000, ge=1)
+    do_eps: float = Field(0.02, ge=0.0, description="Double-oracle convergence tolerance")
+    do_max_rounds: int = Field(15, ge=1)
+    secret_len: int = Field(8, ge=1)
+    secret_alphabet: str = "A-Z0-9"
+
+
+class Stage1Config(BaseConfig):
+    """Stage 1: synthetic payoff matrix validation."""
+
+    stage: Literal["stage1"] = "stage1"
+
+
+class Stage2Config(BaseConfig):
+    """Stage 2: prompt-level game against local LLMs served by Ollama."""
+
+    stage: Literal["stage2"] = "stage2"
+    defender_model: str = "llama3.1:8b"
+    attacker_model: str = "llama3.1:8b"
+    judge_model: str = "qwen2.5:7b"
+    ollama_url: str = "http://localhost:11434"
+    concurrency: int = Field(4, ge=1)
+    request_timeout_s: float = Field(120.0, gt=0)
+
+
+class LoRAConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    r: int = 16
+    alpha: int = 32
+    dropout: float = 0.05
+    target_modules: list[str] = Field(
+        default_factory=lambda: ["q_proj", "k_proj", "v_proj", "o_proj"]
+    )
+    learning_rate: float = 2.0e-4
+    epochs: int = 1
+    batch_size: int = 4
+    grad_accum: int = 4
+    load_in_4bit: bool = True
+
+
+class Stage3Config(BaseConfig):
+    """Stage 3: LoRA fine-tuning of attacker and defender."""
+
+    stage: Literal["stage3"] = "stage3"
+    base_model: str = "Qwen/Qwen2.5-1.5B-Instruct"
+    lora: LoRAConfig = Field(default_factory=LoRAConfig)
+    n_attacker_episodes: int = Field(512, ge=1)
+    n_defender_episodes: int = Field(512, ge=1)
+    n_alternations: int = Field(3, ge=1, description="Attacker/defender training rounds")
+    tiny: bool = False
+
+
+Config = Annotated[Stage1Config | Stage2Config | Stage3Config, Field(discriminator="stage")]
+_CONFIG_ADAPTER: TypeAdapter[Config] = TypeAdapter(Config)
+
+
+def _parse_override(item: str) -> tuple[list[str], Any]:
+    if "=" not in item:
+        raise ValueError(f"Override must look like key=value, got {item!r}")
+    key, raw = item.split("=", 1)
+    key = key.strip()
+    if not key:
+        raise ValueError(f"Empty key in override {item!r}")
+    # YAML parsing gives natural typing: 0.7 -> float, true -> bool, [1,2] -> list.
+    value = yaml.safe_load(raw) if raw.strip() else ""
+    return key.split("."), value
+
+
+def apply_overrides(data: dict[str, Any], overrides: list[str] | None) -> dict[str, Any]:
+    """Apply ``key=value`` (dotted keys allowed, e.g. ``lora.r=8``) to a raw config dict."""
+    out = dict(data)
+    for item in overrides or []:
+        path, value = _parse_override(item)
+        node = out
+        for part in path[:-1]:
+            child = node.get(part)
+            child = dict(child) if isinstance(child, dict) else {}
+            node[part] = child
+            node = child
+        node[path[-1]] = value
+    return out
+
+
+def load_config(path: str | Path, overrides: list[str] | None = None) -> Config:
+    """Read a stage YAML (must contain ``stage: stageN``), apply overrides, validate."""
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: top-level YAML must be a mapping")
+    data = apply_overrides(data, overrides)
+    return _CONFIG_ADAPTER.validate_python(data)
+
+
+def load_sweeps(path: str | Path) -> dict[str, list[Any]]:
+    """Read a sweep grid file: a mapping of config key -> list of values."""
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    grid = data.get("grid", data)
+    for key, values in grid.items():
+        if not isinstance(values, list):
+            raise ValueError(f"{path}: sweep values for {key!r} must be a list")
+    return grid
