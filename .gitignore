@@ -23,3 +23,8 @@ checkpoints/
 # OS / editor
 .DS_Store
 .vscode/
+
+# iCloud: local-only folders and their symlinks
+*.nosync
+.venv
+results
