@@ -113,7 +113,7 @@ def test_bad_overrides_rejected():
 def test_sweeps_grid():
     grid = load_sweeps(CONFIGS / "sweeps.yaml")
     assert grid["k"] == [1, 5, 10, 20]
-    assert grid["c"] == [0, 0.01, 0.05]
+    assert grid["c"] == [0, 0.01, 0.02, 0.05, 0.1, 0.2]
     assert grid["tau"] == [0.5, 0.6, 0.7, 0.8, 0.9]
 
 

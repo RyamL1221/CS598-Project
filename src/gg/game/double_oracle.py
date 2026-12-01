@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from gg.game._validation import NoAdmissibleDefenseError, _check_inputs
+from gg.game.bootstrap import row_payoff_halfwidth
 from gg.game.lp import ZeroSumSolution, solve_zero_sum
 from gg.game.metrics import (
     BRGap,
@@ -138,6 +139,47 @@ class DOResult:
         }
         result_path.write_text(json.dumps(doc, indent=2))
         return log_path, result_path
+
+
+# -- CI-based tolerance -----------------------------------------------------------------
+
+CountsFn = Callable[[Sequence[str], Sequence[str]], np.ndarray]
+
+
+def make_ci_eps(
+    leaks_fn: CountsFn, trials_fn: CountsFn, do_eps: float, level: float = 0.95
+) -> Callable[[DOState], float]:
+    """Tolerance ``eps_t = max(do_eps, max_a half-width of (Û y_t)_a)`` over restricted rows.
+
+    ``leaks_fn``/``trials_fn`` return the selection-split count matrices for the given IDs;
+    the half-width is the unclipped marginal normal one from
+    :func:`gg.game.bootstrap.row_payoff_ci`. Pass the result as ``eps`` to
+    :func:`run_double_oracle`.
+    """
+    do_eps = float(do_eps)
+    if not math.isfinite(do_eps) or do_eps < 0:
+        raise ValueError(f"do_eps must be finite and >= 0, got {do_eps}")
+
+    def eps(state: DOState) -> float:
+        A, D = list(state.attacker_ids), list(state.defender_ids)
+        half = row_payoff_halfwidth(leaks_fn(A, D), trials_fn(A, D), state.y, level)
+        return max(do_eps, float(half.max()))
+
+    return eps
+
+
+def count_lookup(
+    counts: np.ndarray, attacker_ids: Sequence[str], defender_ids: Sequence[str]
+) -> CountsFn:
+    """ID-based view of a full count matrix, for :func:`make_ci_eps`."""
+    counts = np.asarray(counts)
+    row = {sid: i for i, sid in enumerate(attacker_ids)}
+    col = {sid: j for j, sid in enumerate(defender_ids)}
+
+    def lookup(a_ids: Sequence[str], d_ids: Sequence[str]) -> np.ndarray:
+        return counts[np.ix_([row[a] for a in a_ids], [col[d] for d in d_ids])]
+
+    return lookup
 
 
 # -- helpers ----------------------------------------------------------------------------

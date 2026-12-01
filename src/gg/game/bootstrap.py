@@ -274,9 +274,90 @@ def bootstrap_game(
     )
 
 
+# -- analytic per-row / per-column intervals --------------------------------------------
+
+
+def _mixture_payoff_se(k: np.ndarray, n: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """SE of ``Σ_d w_d p̂_ad`` per row, using ``p̃ = (k + 0.5) / (n + 1)`` (never 0 or 1)."""
+    p_tilde = (k + 0.5) / (n + 1.0)
+    return np.sqrt((w**2 * p_tilde * (1.0 - p_tilde) / n).sum(axis=1))
+
+
+def _z(level: float, n_intervals: int, simultaneous: bool) -> float:
+    alpha = 1.0 - level
+    return float(norm.ppf(1.0 - alpha / (2 * (n_intervals if simultaneous else 1))))
+
+
+def row_payoff_halfwidth(
+    leaks: np.ndarray,
+    trials: np.ndarray,
+    y: np.ndarray,
+    level: float = 0.95,
+    simultaneous: bool = False,
+) -> np.ndarray:
+    """Unclipped normal half-width ``z · SE`` of each attacker row's payoff against ``y``."""
+    k, n = _check_counts(leaks, trials)
+    y = _check_mixture(y, k.shape[1], "y")
+    level = _check_level(level)
+    return _z(level, k.shape[0], simultaneous) * _mixture_payoff_se(k, n, y[None, :])
+
+
+def row_payoff_ci(
+    leaks: np.ndarray,
+    trials: np.ndarray,
+    y: np.ndarray,
+    level: float = 0.95,
+    simultaneous: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Normal intervals for each attacker row's leak rate ``r_a = Σ_d y_d p̂_ad`` vs ``y``.
+
+    Variance ``Σ_d y_d² p̃(1−p̃)/n`` with ``p̃ = (k+0.5)/(n+1)``. ``simultaneous=True`` uses the
+    Bonferroni ``z = Φ⁻¹(1 − α/(2m))`` so all ``m`` rows are covered jointly. Bounds are
+    clipped to [0, 1]. Returns ``(point, lower, upper)``, each of length ``m``.
+    """
+    k, n = _check_counts(leaks, trials)
+    y = _check_mixture(y, k.shape[1], "y")
+    point = (k / n) @ y
+    half = row_payoff_halfwidth(k, n, y, level, simultaneous)
+    return point, np.clip(point - half, 0.0, 1.0), np.clip(point + half, 0.0, 1.0)
+
+
+def col_payoff_ci(
+    leaks: np.ndarray,
+    trials: np.ndarray,
+    x: np.ndarray,
+    level: float = 0.95,
+    simultaneous: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Transposed :func:`row_payoff_ci`: each defender column's leak rate against ``x``.
+
+    Bonferroni (``simultaneous=True``) is over all ``n`` columns; callers drop inadmissible
+    columns themselves.
+    """
+    k, n = _check_counts(leaks, trials)
+    x = _check_mixture(x, k.shape[0], "x")
+    level = _check_level(level)
+    point = x @ (k / n)
+    half = _z(level, k.shape[1], simultaneous) * _mixture_payoff_se(k.T, n.T, x[None, :])
+    return point, np.clip(point - half, 0.0, 1.0), np.clip(point + half, 0.0, 1.0)
+
+
+# -- fixed defense ----------------------------------------------------------------------
+
+CIMethod = Literal["percentile", "basic", "simultaneous"]
+CI_METHODS = ("percentile", "basic", "simultaneous")
+# Chosen by the Stage 1 coverage study (results/stage1_*/coverage_summary.json): the only
+# method with valid coverage for this max-type statistic; percentile and basic under-cover.
+DEFAULT_FIXED_CI_METHOD: CIMethod = "simultaneous"
+
+
 @dataclass(frozen=True)
 class FixedDefenseResult:
-    """Worst-case leak rate ``max_a (U y)_a`` of a frozen defender mixture ``y``."""
+    """Worst-case leak rate ``max_a (U y)_a`` of a frozen defender mixture ``y``.
+
+    ``value_b``/``value_se`` always come from the resamples; ``value_ci`` depends on
+    ``ci_method``.
+    """
 
     value: float
     worst_attacker: int
@@ -286,6 +367,7 @@ class FixedDefenseResult:
     level: float
     B: int
     method: str
+    ci_method: str
 
     def summary(self) -> dict:
         return {
@@ -296,7 +378,31 @@ class FixedDefenseResult:
             "level": float(self.level),
             "B": int(self.B),
             "method": self.method,
+            "ci_method": self.ci_method,
         }
+
+
+def fixed_defense_ci(
+    leaks: np.ndarray,
+    trials: np.ndarray,
+    y: np.ndarray,
+    value_b: np.ndarray,
+    ci_method: CIMethod,
+    level: float = 0.95,
+) -> tuple[float, float]:
+    """Interval for ``max_a (Û y)_a`` from resamples ``value_b`` (percentile, basic) or from
+    simultaneous per-row intervals (no resamples needed)."""
+    if ci_method == "simultaneous":
+        _, lo, hi = row_payoff_ci(leaks, trials, y, level, simultaneous=True)
+        return float(lo.max()), float(hi.max())
+    q_lo, q_hi = percentile_ci(value_b, level)
+    if ci_method == "percentile":
+        return q_lo, q_hi
+    if ci_method == "basic":
+        k, n = _check_counts(leaks, trials)
+        v = float(((k / n) @ _check_mixture(y, k.shape[1], "y")).max())
+        return float(np.clip(2 * v - q_hi, 0.0, 1.0)), float(np.clip(2 * v - q_lo, 0.0, 1.0))
+    raise ValueError(f"ci_method must be one of {CI_METHODS}, got {ci_method!r}")
 
 
 def bootstrap_fixed_defense(
@@ -307,15 +413,22 @@ def bootstrap_fixed_defense(
     level: float = 0.95,
     seed: int = 0,
     method: Method = "binomial",
+    ci_method: CIMethod = DEFAULT_FIXED_CI_METHOD,
 ) -> FixedDefenseResult:
     """Point estimate and CI of the worst-case leak rate of a fixed mixture ``y``.
 
     No LP is re-solved: this scores a deployed mixture (e.g. the selection-split equilibrium)
-    on independent evaluation data.
+    on independent evaluation data. ``ci_method``:
+
+    - ``"percentile"``: percentile bootstrap of the max (biased upward, under-covers);
+    - ``"basic"``: ``[2v̂ − q_hi, 2v̂ − q_lo]``, clipped to [0, 1];
+    - ``"simultaneous"``: ``[max_a lower_a, max_a upper_a]`` from Bonferroni row intervals.
     """
     k, n = _check_counts(leaks, trials)
     y = _check_mixture(y, k.shape[1], "y")
     B, level, method = _check_B(B), _check_level(level), _check_method(method)
+    if ci_method not in CI_METHODS:
+        raise ValueError(f"ci_method must be one of {CI_METHODS}, got {ci_method!r}")
     rng = np.random.default_rng(seed)
 
     att = (k / n) @ y
@@ -324,11 +437,12 @@ def bootstrap_fixed_defense(
         value=float(att.max()),
         worst_attacker=int(np.argmax(att)),
         value_b=value_b,
-        value_ci=percentile_ci(value_b, level),
+        value_ci=fixed_defense_ci(k, n, y, value_b, ci_method, level),
         value_se=float(value_b.std(ddof=1)),
         level=level,
         B=B,
         method=method,
+        ci_method=ci_method,
     )
 
 

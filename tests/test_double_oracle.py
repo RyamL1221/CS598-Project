@@ -7,8 +7,11 @@ import pytest
 
 from gg.game import (
     DOROUND_COLUMNS,
+    DOState,
     MatrixGame,
     NoAdmissibleDefenseError,
+    count_lookup,
+    make_ci_eps,
     run_double_oracle,
     solve_zero_sum,
 )
@@ -276,3 +279,55 @@ def test_logger_receives_round_messages(caplog):
         run_exact(MatrixGame(RPS), logger=logger)
     assert sum("DO round" in m for m in caplog.messages) == 3
     assert any("converged" in m for m in caplog.messages)
+
+
+# -- CI-based eps -----------------------------------------------------------------------
+
+
+def _state(A, D, y):
+    return DOState(
+        round=0, attacker_ids=tuple(A), defender_ids=tuple(D), x=np.ones(len(A)) / len(A),
+        y=np.asarray(y, float), value=0.0, U_restricted=np.zeros((len(A), len(D))),
+        admissible=np.ones(len(D), bool),
+    )  # fmt: skip
+
+
+def test_ci_eps_matches_hand_computation():
+    A_all, D_all = ["a0", "a1", "a2"], ["d0", "d1"]
+    leaks = np.array([[3, 10], [0, 5], [30, 0]])
+    trials = np.array([[10, 20], [10, 10], [30, 30]])
+    eps_fn = make_ci_eps(
+        count_lookup(leaks, A_all, D_all), count_lookup(trials, A_all, D_all), do_eps=0.02
+    )
+    # restricted game: rows a0, a1 (a2 excluded), y = (.25, .75)
+    var0 = 0.25**2 * (3.5 / 11) * (7.5 / 11) / 10 + 0.75**2 * 0.5 * 0.5 / 20
+    var1 = 0.25**2 * (0.5 / 11) * (10.5 / 11) / 10 + 0.75**2 * 0.5 * 0.5 / 10
+    expected = 1.959963984540054 * max(var0, var1) ** 0.5
+    assert eps_fn(_state(["a0", "a1"], ["d0", "d1"], [0.25, 0.75])) == pytest.approx(expected)
+    # column order follows the state's IDs, not the full matrix
+    assert eps_fn(_state(["a1", "a0"], ["d1", "d0"], [0.75, 0.25])) == pytest.approx(expected)
+
+    # never below the floor: huge trials -> half-width ~ 0
+    big = np.full((3, 2), 10**8)
+    floor_fn = make_ci_eps(
+        count_lookup(big // 2, A_all, D_all), count_lookup(big, A_all, D_all), do_eps=0.02
+    )
+    assert floor_fn(_state(A_all, D_all, [0.5, 0.5])) == 0.02
+    with pytest.raises(ValueError, match="do_eps"):
+        make_ci_eps(lambda a, d: leaks, lambda a, d: trials, do_eps=-1)
+
+
+def test_ci_eps_in_double_oracle_is_logged():
+    rng = np.random.default_rng(5)
+    U = rng.uniform(size=(6, 6))
+    trials = np.full(U.shape, 30)
+    leaks = rng.binomial(trials, U)
+    game = MatrixGame(leaks / trials)
+    eps_fn = make_ci_eps(
+        count_lookup(leaks, game.attacker_ids, game.defender_ids),
+        count_lookup(trials, game.attacker_ids, game.defender_ids),
+        do_eps=0.02,
+    )
+    res = run_exact(game, eps=eps_fn, max_rounds=50)
+    eps_logged = [r.eps for r in res.rounds]
+    assert all(e >= 0.02 for e in eps_logged) and len(set(eps_logged)) > 1

@@ -22,13 +22,18 @@ import pandas as pd
 from gg.analysis import figures as figs
 from gg.config import Stage1Config, load_sweeps
 from gg.game import (
+    CI_METHODS,
+    DEFAULT_FIXED_CI_METHOD,
     MatrixGame,
     best_pure_defense,
     bootstrap_fixed_defense,
     bootstrap_game,
     commitment_analysis,
+    count_lookup,
     embed,
     exploitability_defender,
+    fixed_defense_ci,
+    make_ci_eps,
     percentile_ci,
     randomization_gain,
     run_double_oracle,
@@ -244,11 +249,13 @@ def step_protocol_demo(
     k_sel, n_sel = game.sample_counts(cfg.n_selection, np.random.default_rng(sel_seed))
 
     noisy = MatrixGame(k_sel / n_sel, game.attacker_ids, game.defender_ids, mask)
+    ids = (game.attacker_ids, game.defender_ids)
+    ci_eps = make_ci_eps(count_lookup(k_sel, *ids), count_lookup(n_sel, *ids), cfg.do_eps)
     truth = MatrixGame(U, game.attacker_ids, game.defender_ids, mask)
     res = run_double_oracle(
         [noisy.attacker_ids[0]], [noisy.first_admissible_defender()],
         noisy.payoff_fn, noisy.mask_fn, noisy.exact_attacker_oracle, noisy.exact_defender_oracle,
-        eps=cfg.do_eps, max_rounds=cfg.do_max_rounds, full_gap_fn=truth.full_gap_fn,
+        eps=ci_eps, max_rounds=cfg.do_max_rounds, full_gap_fn=truth.full_gap_fn,
         logger=logger,
     )  # fmt: skip
     res.save(run_dir / "do_noisy")
@@ -274,6 +281,10 @@ def step_protocol_demo(
         seed=derive_seed(cfg.seed, "stage1", "bootstrap_eval"),
     )  # fmt: skip
     true_exploit = exploitability_defender(U, y_sel)
+    by_ci_method = {}
+    for cim in CI_METHODS:
+        ci = fixed_defense_ci(k_eval, n_eval, y_sel, fixed.value_b, cim, fixed.level)
+        by_ci_method[cim] = {"ci": ci, "covers_true": _covers(ci, true_exploit)}
     pure_b = full.value_b + full.gain_b
 
     doc = {
@@ -287,7 +298,9 @@ def step_protocol_demo(
         "do": {
             "status": res.status,
             "rounds": len(res.rounds),
-            "eps": cfg.do_eps,
+            "eps_rule": "max(do_eps, max_a 95% half-width of (U_sel y_t)_a)",
+            "do_eps": cfg.do_eps,
+            "eps_per_round": [r.eps for r in res.rounds],
             "attacker_ids": res.attacker_ids,
             "defender_ids": res.defender_ids,
             "value_selection": res.value,
@@ -318,6 +331,7 @@ def step_protocol_demo(
             "true_exploitability": true_exploit,
             "ci_covers_true_exploitability": _covers(fixed.value_ci, true_exploit),
             "true_excess_over_v_star": true_exploit - exact["value"],
+            "by_ci_method": by_ci_method,
         },
     }
     _write_json(run_dir / "protocol_demo.json", doc)
@@ -345,6 +359,15 @@ def coverage_rep(task: tuple) -> dict[str, Any]:
         eval_leaks, eval_trials, y_sel, B=B, method=method, seed=fixed_seed
     )
     true_exploit = exploitability_defender(U, y_sel)
+    fixed_cols: dict[str, Any] = {}
+    for cim in CI_METHODS:
+        lo, hi = fixed_defense_ci(eval_leaks, eval_trials, y_sel, fixed.value_b, cim)
+        fixed_cols |= {
+            f"fixed_{cim}_lo": lo,
+            f"fixed_{cim}_hi": hi,
+            f"fixed_{cim}_width": hi - lo,
+            f"covers_fixed_{cim}": _covers((lo, hi), true_exploit),
+        }
     return {
         "method": method,
         "rep": r,
@@ -357,11 +380,34 @@ def coverage_rep(task: tuple) -> dict[str, Any]:
         "gain_hi": boot.gain_ci[1],
         "covers_gain": _covers(boot.gain_ci, true_gain),
         "fixed_hat": fixed.value,
-        "fixed_lo": fixed.value_ci[0],
-        "fixed_hi": fixed.value_ci[1],
         "true_exploitability": true_exploit,
-        "covers_fixed": _covers(fixed.value_ci, true_exploit),
+        **fixed_cols,
     }
+
+
+def _recommend_ci_method(entries: dict[str, dict]) -> tuple[str | None, str]:
+    """Narrowest ci_method whose coverage is >= 0.95 or whose Wilson lower bound is >= 0.90."""
+    valid = {
+        cim: e
+        for cim, e in entries.items()
+        if e["rate"] >= NOMINAL or e["wilson_ci"][0] >= MIN_RECOMMENDED_COVERAGE
+    }
+    summary = ", ".join(
+        f"{c}: coverage {e['rate']:.3f} (Wilson lo {e['wilson_ci'][0]:.3f}), "
+        f"width {e['mean_width']:.3f}"
+        for c, e in entries.items()
+    )
+    if not valid:
+        return None, f"no ci_method is valid ({summary})"
+    best = min(valid, key=lambda c: (valid[c]["mean_width"], list(entries).index(c)))
+    others = sorted(set(valid) - {best})
+    why = (
+        f"{best} is valid (coverage >= {NOMINAL} or Wilson lower bound >= "
+        f"{MIN_RECOMMENDED_COVERAGE})"
+        + (f" and narrowest among valid {[best, *others]}" if others else " and the only valid one")
+        + f"; all: {summary}"
+    )
+    return best, why
 
 
 def _recommend(rates: dict[str, float]) -> str | None:
@@ -395,17 +441,35 @@ def step_coverage(
     long_rows = []
     for method, sub in df.groupby("method", sort=False):
         entry: dict[str, Any] = {"reps": len(sub)}
-        for col, label in (("covers_value", "value"), ("covers_gain", "gain"),
-                           ("covers_fixed", "eval_fixed_defense")):  # fmt: skip
+        quantities = [
+            ("covers_value", "value", sub["value_hi"] - sub["value_lo"]),
+            ("covers_gain", "gain", sub["gain_hi"] - sub["gain_lo"]),
+        ]
+        quantities += [
+            (f"covers_fixed_{cim}", f"eval: {cim}", sub[f"fixed_{cim}_width"]) for cim in CI_METHODS
+        ]
+        for col, label, width in quantities:
             hits = int(sub[col].sum())
             lo, hi = wilson_interval(hits, len(sub))
-            entry[label] = {"rate": hits / len(sub), "wilson_ci": [lo, hi], "hits": hits}
-            long_rows.append({"method": method, "quantity": label, "rate": hits / len(sub),
-                              "lo": lo, "hi": hi})  # fmt: skip
-        entry["mean_value_ci_width"] = float((sub["value_hi"] - sub["value_lo"]).mean())
+            stats = {
+                "rate": hits / len(sub),
+                "wilson_ci": [lo, hi],
+                "hits": hits,
+                "mean_width": float(width.mean()),
+            }
+            if label.startswith("eval: "):
+                entry.setdefault("eval_fixed_defense", {})[label[6:]] = stats
+            else:
+                entry[label] = stats
+            long_rows.append(
+                {"method": method, "quantity": label, "rate": stats["rate"], "lo": lo, "hi": hi,
+                 "width": stats["mean_width"]}
+            )  # fmt: skip
         per_method[str(method)] = entry
     value_rates = {m: e["value"]["rate"] for m, e in per_method.items()}
     recommended = _recommend(value_rates)
+    ci_basis = recommended or next(iter(per_method))
+    rec_ci, ci_reason = _recommend_ci_method(per_method[ci_basis]["eval_fixed_defense"])
     summary = {
         "nominal": NOMINAL,
         "reps": cfg.coverage_reps,
@@ -415,6 +479,12 @@ def step_coverage(
         "methods": per_method,
         "recommended_method": recommended,
         "recommendation_rule": "value-CI coverage closest to 0.95 among methods with >= 0.90",
+        "recommended_ci_method": rec_ci,
+        "ci_method_basis": ci_basis,
+        "ci_method_reason": f"with resampling method {ci_basis}: {ci_reason}",
+        "ci_method_rule": "narrowest mean width among ci_methods with coverage >= 0.95 "
+        "or Wilson lower bound >= 0.90",
+        "default_fixed_ci_method_in_code": DEFAULT_FIXED_CI_METHOD,
     }
     _write_json(run_dir / "coverage_summary.json", summary)
     detail = (
@@ -422,6 +492,17 @@ def step_coverage(
         else "no method reached 0.90: " + ", ".join(f"{m}={v:.3f}" for m, v in value_rates.items())
     )  # fmt: skip
     checks = [Check("coverage >= 0.90 for recommended method", recommended is not None, detail)]
+    if rec_ci is None:
+        ci_detail, ci_ok = ci_reason, False
+    else:
+        e = per_method[ci_basis]["eval_fixed_defense"][rec_ci]
+        ci_ok = e["rate"] >= MIN_RECOMMENDED_COVERAGE
+        ci_detail = f"{rec_ci} ({ci_basis}): {e['rate']:.3f}, mean width {e['mean_width']:.3f}"
+        if rec_ci != DEFAULT_FIXED_CI_METHOD:
+            ci_detail += f"; NOTE code default is {DEFAULT_FIXED_CI_METHOD}"
+    checks.append(
+        Check("eval fixed-defense coverage >= 0.90 for recommended ci_method", ci_ok, ci_detail)
+    )
     return summary, pd.DataFrame(long_rows), checks
 
 
@@ -479,27 +560,37 @@ def _summary_md(summary: dict, checks: list[Check]) -> str:
         f"95% CI [{fb['gain_ci'][0]:.4f}, {fb['gain_ci'][1]:.4f}])",
         f"- Exact double oracle: {summary['do_exact_rounds']} rounds",
         f"- Noisy double oracle (n = {demo['n_selection']}/cell): {demo['do']['rounds']} rounds, "
-        f"status {demo['do']['status']}",
+        f"status {demo['do']['status']}; eps per round "
+        + ", ".join(f"{e:.3f}" for e in demo["do"]["eps_per_round"]),
         f"- Out-of-sample worst-case leak of y_sel: {ev['value']:.4f} "
-        f"(95% CI [{ev['value_ci'][0]:.4f}, {ev['value_ci'][1]:.4f}]); "
+        f"(95% CI [{ev['value_ci'][0]:.4f}, {ev['value_ci'][1]:.4f}], {ev['ci_method']}); "
         f"true {ev['true_exploitability']:.4f} "
         f"({'covered' if ev['ci_covers_true_exploitability'] else 'NOT covered'})",
         "",
         "## Coverage of 95% bootstrap CIs",
         "",
-        "| method | value | gain | eval fixed defense |",
-        "|---|---|---|---|",
+        "Each cell: coverage [Wilson 95% CI], mean interval width. The last three columns are",
+        "the out-of-sample worst-case leak of the selected mix, by ci_method.",
+        "",
+        "| method | value | gain | eval percentile | eval basic | eval simultaneous |",
+        "|---|---|---|---|---|---|",
     ]
+
+    def _cell(e: dict) -> str:
+        lo, hi = e["wilson_ci"]
+        return f"{e['rate']:.3f} [{lo:.2f}, {hi:.2f}], w {e['mean_width']:.3f}"
+
     for m, e in cov["methods"].items():
-        cells = [
-            f"{e[q]['rate']:.3f} [{e[q]['wilson_ci'][0]:.2f}, {e[q]['wilson_ci'][1]:.2f}]"
-            for q in ("value", "gain", "eval_fixed_defense")
-        ]
+        cells = [_cell(e["value"]), _cell(e["gain"])]
+        cells += [_cell(e["eval_fixed_defense"][c]) for c in CI_METHODS]
         lines.append(f"| {m} | " + " | ".join(cells) + " |")
     lines += [
         "",
-        f"Recommended method: **{cov['recommended_method']}** ({cov['recommendation_rule']})",
+        f"Recommended resampling method: **{cov['recommended_method']}** "
+        f"({cov['recommendation_rule']})",
         "",
+        "Recommended ci_method for the out-of-sample worst case: "
+        f"**{cov['recommended_ci_method']}**. {cov['ci_method_reason']}",
         "## Checks",
         "",
     ]

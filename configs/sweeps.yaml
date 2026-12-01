@@ -2,5 +2,5 @@
 base: configs/stage2.yaml
 grid:
   k: [1, 5, 10, 20]
-  c: [0, 0.01, 0.05]
+  c: [0, 0.01, 0.02, 0.05, 0.1, 0.2]  # leak-rate units per query (k=5: c=0.2 -> 5 queries cost 1.0)
   tau: [0.5, 0.6, 0.7, 0.8, 0.9]

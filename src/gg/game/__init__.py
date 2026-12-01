@@ -1,13 +1,19 @@
 """Game-theory core: LP solver, metrics, double oracle, Stackelberg, bootstrap."""
 
 from gg.game.bootstrap import (
+    CI_METHODS,
+    DEFAULT_FIXED_CI_METHOD,
     BootstrapResult,
     FixedDefenseResult,
     admissibility_sensitivity,
     bootstrap_fixed_defense,
     bootstrap_game,
+    col_payoff_ci,
+    fixed_defense_ci,
     percentile_ci,
     pivotal_cells,
+    row_payoff_ci,
+    row_payoff_halfwidth,
     samples_needed,
     wilson_halfwidth,
     wilson_interval,
@@ -18,6 +24,8 @@ from gg.game.double_oracle import (
     DORound,
     DOState,
     MatrixGame,
+    count_lookup,
+    make_ci_eps,
     run_double_oracle,
 )
 from gg.game.lp import (
@@ -50,7 +58,15 @@ from gg.game.stackelberg import (
 )
 
 __all__ = [
+    "CI_METHODS",
+    "DEFAULT_FIXED_CI_METHOD",
     "BootstrapResult",
+    "col_payoff_ci",
+    "count_lookup",
+    "fixed_defense_ci",
+    "make_ci_eps",
+    "row_payoff_ci",
+    "row_payoff_halfwidth",
     "FixedDefenseResult",
     "admissibility_sensitivity",
     "bootstrap_fixed_defense",

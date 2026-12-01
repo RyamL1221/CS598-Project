@@ -169,14 +169,18 @@ def plot_do_convergence_exact(log: pd.DataFrame, v_star: float | None = None) ->
     return fig
 
 
-def plot_do_convergence_noisy(log: pd.DataFrame, eps: float) -> Figure:
-    """Oracle gap (estimated payoffs) and full gap (true payoffs) by round, with eps."""
+def plot_do_convergence_noisy(log: pd.DataFrame, do_eps: float | None = None) -> Figure:
+    """Oracle gap (estimated payoffs) and full gap (true payoffs) by round, with the
+    per-round tolerance ``eps`` from the log (and the ``do_eps`` floor if given)."""
     with _style():
         fig, (ax,) = _new_figure(1)
         rounds = log["round"].to_numpy()
         ax.plot(rounds, log["oracle_gap"], marker="o", label="oracle gap (selection estimates)")
         ax.plot(rounds, log["full_gap"], marker="s", label="full gap (true U)")
-        ax.axhline(eps, color=OKABE_ITO["black"], linestyle="--", label=f"eps = {eps:g}")
+        ax.step(rounds, log["eps"], where="mid", color=OKABE_ITO["black"], linestyle="--",
+                label="eps_t (CI-based tolerance)")  # fmt: skip
+        if do_eps is not None:
+            ax.axhline(do_eps, color="0.5", linestyle=":", label=f"do_eps floor = {do_eps:g}")
         ax.set_xlabel("double-oracle round")
         ax.set_ylabel("best-response gap (leak rate)")
         ax.set_title("Double oracle on noisy selection data")
@@ -301,7 +305,8 @@ def plot_frontier(sweep: pd.DataFrame) -> Figure:
 def plot_coverage(coverage: pd.DataFrame, nominal: float = 0.95) -> Figure:
     """Grouped bars: CI coverage per method and quantity, with Wilson error bars.
 
-    ``coverage`` needs columns ``method``, ``quantity``, ``rate``, ``lo``, ``hi``.
+    ``coverage`` needs columns ``method``, ``quantity``, ``rate``, ``lo``, ``hi``; an optional
+    ``width`` column (mean interval width) is printed under each bar.
     """
     with _style():
         fig, (ax,) = _new_figure(1)
@@ -312,12 +317,15 @@ def plot_coverage(coverage: pd.DataFrame, nominal: float = 0.95) -> Figure:
             sub = coverage[coverage["quantity"] == q].set_index("method").reindex(methods)
             pos = np.arange(len(methods)) + (qi - (len(quantities) - 1) / 2) * width
             err = np.vstack([sub["rate"] - sub["lo"], sub["hi"] - sub["rate"]])
-            ax.bar(pos, sub["rate"], width * 0.9, yerr=err, capsize=6, color=color, label=q)
+            ax.bar(pos, sub["rate"], width * 0.9, yerr=err, capsize=4, color=color, label=q)
+            if "width" in sub:
+                for x_, lo_, w_ in zip(pos, sub["lo"], sub["width"], strict=True):
+                    ax.text(x_, lo_ - 0.01, f"w={w_:.2f}", ha="center", va="top", rotation=90)
         ax.axhline(nominal, color=OKABE_ITO["black"], linestyle="--", label=f"nominal {nominal:g}")
         ax.set_xticks(range(len(methods)), methods)
         ax.set_xlabel("bootstrap method")
         ax.set_ylabel("empirical coverage")
-        ax.set_ylim(min(0.5, float(coverage["lo"].min()) - 0.05), 1.02)
+        ax.set_ylim(min(0.4, float(coverage["lo"].min()) - 0.15), 1.02)
         ax.set_title("Coverage of 95% bootstrap intervals (Wilson 95% error bars)")
         ax.legend(frameon=False, loc="upper left", bbox_to_anchor=(1.01, 1.0))
     return fig

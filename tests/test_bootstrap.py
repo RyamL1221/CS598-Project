@@ -5,11 +5,15 @@ import numpy as np
 import pytest
 
 from gg.game import (
+    CI_METHODS,
     admissibility_sensitivity,
     bootstrap_fixed_defense,
     bootstrap_game,
+    col_payoff_ci,
+    fixed_defense_ci,
     percentile_ci,
     pivotal_cells,
+    row_payoff_ci,
     samples_needed,
     solve_zero_sum,
     wilson_halfwidth,
@@ -180,6 +184,77 @@ def test_fixed_defense_point_on_noisy_data():
     json.dumps(res.summary())
     with pytest.raises(ValueError):
         bootstrap_fixed_defense(k, n, [0.5, 0.5])
+
+
+# -- analytic row / column intervals ----------------------------------------------------
+
+
+def test_row_payoff_ci_hand_computation():
+    k = np.array([[3, 10], [0, 5]])
+    n = np.array([[10, 20], [10, 10]])
+    y = np.array([0.25, 0.75])
+    point, lo, hi = row_payoff_ci(k, n, y)
+    # row 0: r = .25*.3 + .75*.5 = .45; p~ = 3.5/11, 10.5/21
+    var0 = 0.25**2 * (3.5 / 11) * (7.5 / 11) / 10 + 0.75**2 * 0.5 * 0.5 / 20
+    # row 1: r = .25*0 + .75*.5 = .375; p~ = .5/11, 5.5/11
+    var1 = 0.25**2 * (0.5 / 11) * (10.5 / 11) / 10 + 0.75**2 * 0.5 * 0.5 / 10
+    z = 1.959963984540054
+    np.testing.assert_allclose(point, [0.45, 0.375])
+    np.testing.assert_allclose(lo, [0.45 - z * var0**0.5, 0.375 - z * var1**0.5])
+    np.testing.assert_allclose(hi, [0.45 + z * var0**0.5, 0.375 + z * var1**0.5])
+    # p̂ = 0 still gets non-zero width; bounds clipped to [0, 1]
+    _, lo0, hi0 = row_payoff_ci(np.array([[0]]), np.array([[30]]), np.array([1.0]))
+    assert lo0[0] == 0.0 and hi0[0] > 0
+
+
+def test_simultaneous_contains_marginal():
+    rng = np.random.default_rng(9)
+    k, n = _counts(rng.uniform(size=(8, 5)), 30, rng)
+    y = rng.dirichlet(np.ones(5))
+    _, lo, hi = row_payoff_ci(k, n, y)
+    _, slo, shi = row_payoff_ci(k, n, y, simultaneous=True)
+    assert (slo <= lo).all() and (shi >= hi).all() and ((shi - slo) > (hi - lo)).any()
+
+
+def test_col_payoff_ci_is_transposed_row_ci():
+    rng = np.random.default_rng(10)
+    k, n = _counts(rng.uniform(size=(4, 6)), 30, rng)
+    x = rng.dirichlet(np.ones(4))
+    for sim in (False, True):
+        for a, b in zip(col_payoff_ci(k, n, x, simultaneous=sim),
+                        row_payoff_ci(k.T, n.T, x, simultaneous=sim), strict=True):  # fmt: skip
+            np.testing.assert_allclose(a, b)
+
+
+def test_fixed_defense_ci_methods_collapse_with_huge_trials():
+    rng = np.random.default_rng(11)
+    U = rng.uniform(size=(6, 4))
+    n = np.full(U.shape, 10**6)
+    k = np.round(U * n).astype(int)
+    y = np.array([0.1, 0.4, 0.0, 0.5])
+    target = (U @ y).max()
+    for cim in CI_METHODS:
+        res = bootstrap_fixed_defense(k, n, y, B=200, ci_method=cim)
+        assert res.ci_method == cim and res.summary()["ci_method"] == cim
+        lo, hi = res.value_ci
+        assert lo - 1e-6 <= target <= hi + 1e-6 and hi - lo < 0.01, cim
+
+
+def test_basic_interval_reflects():
+    k, n, y = np.array([[5], [2]]), np.array([[10], [10]]), np.array([1.0])  # v̂ = 0.5
+    value_b = np.linspace(0.45, 0.85, 401)  # skewed upward, like a bootstrapped max
+    q_lo, q_hi = percentile_ci(value_b)
+    lo, hi = fixed_defense_ci(k, n, y, value_b, "basic")
+    assert (lo, hi) == pytest.approx((1.0 - q_hi, 1.0 - q_lo))
+    assert fixed_defense_ci(k, n, y, value_b, "percentile") == pytest.approx((q_lo, q_hi))
+    lo_s, hi_s = fixed_defense_ci(k, n, y, value_b, "simultaneous")
+    _, rlo, rhi = row_payoff_ci(k, n, y, simultaneous=True)
+    assert (lo_s, hi_s) == pytest.approx((rlo.max(), rhi.max()))
+    # reflection is clipped to [0, 1]
+    lo_c, _ = fixed_defense_ci(k, n, y, np.array([0.5, 1.0, 1.0, 1.0]), "basic")
+    assert lo_c == 0.0
+    with pytest.raises(ValueError, match="ci_method"):
+        fixed_defense_ci(k, n, y, value_b, "bca")
 
 
 def test_admissibility_sensitivity():
