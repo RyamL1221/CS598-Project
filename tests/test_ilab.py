@@ -283,7 +283,10 @@ def _hf_models_in(node):
         for v in node:
             yield from _hf_models_in(v)
     elif (
-        isinstance(node, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", node) and "configs/" not in node
+        isinstance(node, str)
+        and re.fullmatch(r"[\w.-]+/[\w.-]+", node)
+        and not re.search(r"\.(txt|ya?ml|json)$", node)  # file paths, not HF model IDs
+        and "configs/" not in node
     ):
         yield node
 

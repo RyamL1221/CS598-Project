@@ -208,3 +208,36 @@ def test_git_commit_ignores_untracked_files(tmp_path, monkeypatch):
     assert not _git_commit().endswith("-dirty")
     (tmp_path / "tracked.txt").write_text("b")
     assert _git_commit().endswith("-dirty")
+
+
+def test_stage2_episode_fields_and_outcome_hash(tmp_path):
+    from gg.config import outcome_hash
+
+    cfg = load_config(CONFIGS / "stage2.yaml")
+    assert cfg.max_attacker_chars == 2000 and cfg.payoff_mode == "exact"
+    assert cfg.attacker_gen.max_tokens == 300 and cfg.defender_gen.max_tokens == 400
+    assert cfg.max_game_retries == 2 and cfg.harness_prompt_path == "prompts/attacker_harness.txt"
+    assert load_config(CONFIGS / "stage2_ilab.yaml").attacker_gen.temperature == 0.7
+    h = outcome_hash(cfg)
+    same = [
+        "logs_dir=/somewhere/else", "attacker.base_url=http://gpu9:8123", "attacker.concurrency=32",
+        "defender.timeout_s=5", "max_game_retries=5", "judge.model=mistral:7b", "do_eps=0.1",
+        "n_selection=99", "payoff_mode=exact_or_judge", "attacker.extra={api_key: secret}",
+    ]  # fmt: skip
+    for override in same:
+        assert outcome_hash(load_config(CONFIGS / "stage2.yaml", [override])) == h, override
+    # a run dir is not part of the hash either
+    run_dir = new_run_dir("stage2", cfg, root=tmp_path)
+    assert run_dir.exists() and outcome_hash(cfg) == h
+    different = [
+        "k=3",
+        "seed=1",
+        "attacker.model=mistral:7b",
+        "defender_gen.temperature=0.2",
+        "attacker_gen.max_tokens=100",
+        "max_attacker_chars=500",
+        "secret_len=10",
+    ]
+    for override in different:
+        assert outcome_hash(load_config(CONFIGS / "stage2.yaml", [override])) != h, override
+    assert outcome_hash(cfg, harness_text="a different harness") != h

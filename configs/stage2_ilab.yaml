@@ -38,3 +38,12 @@ judge:                  # must be a different model from attacker and defender
   max_retries: 3
   concurrency: 16
 # oracle: defaults to a copy of the attacker spec
+
+# Episodes and game logs
+max_attacker_chars: 2000
+attacker_gen: {temperature: 0.7, max_tokens: 300, top_p: 1.0}
+defender_gen: {temperature: 0.7, max_tokens: 400, top_p: 1.0}
+payoff_mode: exact             # exact | exact_or_judge (needs judgments for every game)
+max_game_retries: 2            # re-runs of a game that ended in an LLM error
+harness_prompt_path: prompts/attacker_harness.txt
+logs_dir: null                 # shared games.jsonl directory (default <results-root>/games)

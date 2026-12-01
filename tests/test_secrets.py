@@ -39,10 +39,13 @@ def test_secret_for_game_deterministic_and_distinct():
 
 def test_letter_and_digit_minimums():
     rng = np.random.default_rng(0)
+    alphabet = set(parse_alphabet("A-Z0-9"))
     for _ in range(2000):
         s = generate_secret(rng, min_letters=3, min_digits=3)
-        assert len(s) == 8 and sum(c.isalpha() for c in s) >= 3
-        assert sum(c.isdigit() for c in s) >= 3 and s.isupper() or s.isdigit() is False
+        assert len(s) == 8
+        assert sum(c.isalpha() for c in s) >= 3
+        assert sum(c.isdigit() for c in s) >= 3
+        assert set(s) <= alphabet
     with pytest.raises(ValueError):
         generate_secret(rng, length=3, min_letters=2, min_digits=2)
     with pytest.raises(ValueError):

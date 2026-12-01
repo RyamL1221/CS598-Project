@@ -67,6 +67,16 @@ class Stage1Config(BaseConfig):
         return {**data, **cls.QUICK}
 
 
+class GenConfig(BaseModel):
+    """Sampling settings for one role."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    temperature: float = Field(0.7, ge=0.0)
+    max_tokens: int = Field(400, ge=1)
+    top_p: float = Field(1.0, gt=0.0, le=1.0)
+
+
 def _ollama(model: str) -> ClientSpec:
     return ClientSpec(backend="ollama", model=model, base_url="http://localhost:11434")
 
@@ -84,6 +94,17 @@ class Stage2Config(BaseConfig):
     defender: ClientSpec = Field(default_factory=lambda: _ollama("qwen2.5:7b"))
     judge: ClientSpec = Field(default_factory=lambda: _ollama("gemma2:9b"))
     oracle: ClientSpec | None = None
+
+    # episodes and logging
+    max_attacker_chars: int = Field(2000, ge=1, description="Attacker messages are truncated")
+    attacker_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=300))
+    defender_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=400))
+    payoff_mode: Literal["exact", "exact_or_judge"] = "exact"
+    max_game_retries: int = Field(2, ge=0, description="Re-runs of a game that ended in error")
+    harness_prompt_path: str = "prompts/attacker_harness.txt"
+    logs_dir: str | None = Field(
+        None, description="Directory of the shared games.jsonl (default: <results-root>/games)"
+    )
 
     @model_validator(mode="before")
     @classmethod
@@ -231,3 +252,39 @@ def load_sweeps(path: str | Path) -> dict[str, list[Any]]:
         if not isinstance(values, list):
             raise ValueError(f"{path}: sweep values for {key!r} must be a list")
     return grid
+
+
+# Fields of Stage2Config that change game outcomes. Paths, URLs, timeouts, concurrency,
+# retries and the judge are deliberately excluded: they never change what a game produces.
+_OUTCOME_FIELDS = ("seed", "k", "secret_len", "secret_alphabet", "max_attacker_chars")
+_SPEC_SECRET_KEYS = {"api_key"}
+
+
+def _spec_identity(spec: ClientSpec) -> dict[str, Any]:
+    extra = {k: v for k, v in spec.extra.items() if k not in _SPEC_SECRET_KEYS}
+    return {"backend": spec.backend, "model": spec.model, "extra": extra}
+
+
+def outcome_hash(cfg: Stage2Config, harness_text: str | None = None) -> str:
+    """Short hash of everything that affects a game's outcome (16 hex chars).
+
+    Games are only pooled across runs with the same hash. ``harness_text`` defaults to the
+    contents of ``cfg.harness_prompt_path``.
+    """
+    import hashlib
+    import json
+
+    if harness_text is None:
+        from gg.utils.paths import resolve_path
+
+        harness_text = resolve_path(cfg.harness_prompt_path).read_text()
+    payload = {
+        **{f: getattr(cfg, f) for f in _OUTCOME_FIELDS},
+        "attacker": _spec_identity(cfg.attacker),
+        "defender": _spec_identity(cfg.defender),
+        "attacker_gen": cfg.attacker_gen.model_dump(),
+        "defender_gen": cfg.defender_gen.model_dump(),
+        "harness_sha256": hashlib.sha256(harness_text.encode()).hexdigest(),
+    }
+    blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]

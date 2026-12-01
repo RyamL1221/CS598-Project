@@ -42,9 +42,9 @@ from gg.game import (
     wilson_interval,
 )
 from gg.synthetic.matrix import SyntheticGame, build_game, load_params, validate_design
+from gg.utils.paths import PROJECT_ROOT, resolve_path  # noqa: F401 - re-exported
 from gg.utils.seeding import derive_seed
 
-PROJECT_ROOT = Path(__file__).resolve().parents[3]
 NOMINAL = 0.95
 MIN_RECOMMENDED_COVERAGE = 0.90
 
@@ -59,15 +59,6 @@ class Check:
     @property
     def status(self) -> str:
         return "SKIP" if self.passed is None else ("PASS" if self.passed else "FAIL")
-
-
-def resolve_path(path: str | Path) -> Path:
-    """Relative paths resolve against the working directory, then the project root."""
-    p = Path(path)
-    if p.is_absolute() or p.exists():
-        return p
-    alt = PROJECT_ROOT / p
-    return alt if alt.exists() else p
 
 
 def _jsonable(obj: Any) -> Any:
