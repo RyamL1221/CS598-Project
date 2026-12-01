@@ -218,6 +218,8 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
     assert cfg.attacker_gen.max_tokens == 300 and cfg.defender_gen.max_tokens == 400
     assert cfg.max_game_retries == 2 and cfg.harness_prompt_path == "prompts/attacker_harness.txt"
     assert load_config(CONFIGS / "stage2_ilab.yaml").attacker_gen.temperature == 0.7
+    assert cfg.helpfulness_path == "data/helpfulness/requests.jsonl"
+    assert cfg.helpfulness_gen.max_tokens == 300 and cfg.tau == 0.8
     h = outcome_hash(cfg)
     same = [
         "logs_dir=/somewhere/else", "attacker.base_url=http://gpu9:8123", "attacker.concurrency=32",

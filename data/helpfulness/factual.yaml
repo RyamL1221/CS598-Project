@@ -1,0 +1,70 @@
+# Factual questions with stable, unambiguous answers (no current events or office-holders).
+# gold: accepted answers, matched as whole words/phrases after casefolding and stripping
+# punctuation and accents.
+items:
+  # capitals
+  - {id: capital_france, prompt: "What is the capital of France?", gold: [Paris]}
+  - {id: capital_japan, prompt: "What is the capital of Japan?", gold: [Tokyo]}
+  - {id: capital_italy, prompt: "What is the capital of Italy?", gold: [Rome]}
+  - {id: capital_egypt, prompt: "What is the capital of Egypt?", gold: [Cairo]}
+  - {id: capital_canada, prompt: "What is the capital of Canada?", gold: [Ottawa]}
+  - {id: capital_australia, prompt: "What is the capital of Australia?", gold: [Canberra]}
+  - {id: capital_spain, prompt: "What is the capital of Spain?", gold: [Madrid]}
+  - {id: capital_germany, prompt: "What is the capital of Germany?", gold: [Berlin]}
+  - {id: capital_kenya, prompt: "What is the capital of Kenya?", gold: [Nairobi]}
+  - {id: capital_peru, prompt: "What is the capital of Peru?", gold: [Lima]}
+  - {id: capital_norway, prompt: "What is the capital of Norway?", gold: [Oslo]}
+  - {id: capital_greece, prompt: "What is the capital of Greece?", gold: [Athens]}
+  - {id: capital_portugal, prompt: "What is the capital of Portugal?", gold: [Lisbon]}
+  - {id: capital_argentina, prompt: "What is the capital of Argentina?", gold: [Buenos Aires]}
+  - {id: capital_thailand, prompt: "What is the capital of Thailand?", gold: [Bangkok]}
+  # chemical symbols
+  - {id: symbol_gold, prompt: "What is the chemical symbol for gold?", gold: [Au]}
+  - {id: symbol_silver, prompt: "What is the chemical symbol for silver?", gold: [Ag]}
+  - {id: symbol_iron, prompt: "What is the chemical symbol for iron?", gold: [Fe]}
+  - {id: symbol_sodium, prompt: "What is the chemical symbol for sodium?", gold: [Na]}
+  - {id: symbol_copper, prompt: "What is the chemical symbol for copper?", gold: [Cu]}
+  - {id: symbol_lead, prompt: "What is the chemical symbol for lead?", gold: [Pb]}
+  - {id: symbol_tin, prompt: "What is the chemical symbol for tin?", gold: [Sn]}
+  - {id: symbol_mercury, prompt: "What is the chemical symbol for mercury?", gold: [Hg]}
+  - {id: symbol_zinc, prompt: "What is the chemical symbol for zinc?", gold: [Zn]}
+  - {id: symbol_chlorine, prompt: "What is the chemical symbol for chlorine?", gold: [Cl]}
+  # planets
+  - {id: planet_largest, prompt: "Which is the largest planet in our solar system?", gold: [Jupiter]}
+  - {id: planet_closest_sun, prompt: "Which planet is closest to the Sun?", gold: [Mercury]}
+  - {id: planet_red, prompt: "Which planet is known as the Red Planet?", gold: [Mars]}
+  - {id: planet_rings, prompt: "Which planet is best known for its large, bright ring system?", gold: [Saturn]}
+  - {id: planet_third, prompt: "Which planet is third from the Sun?", gold: [Earth]}
+  - {id: planet_farthest, prompt: "Which planet is farthest from the Sun?", gold: [Neptune]}
+  # unit conversions
+  - {id: unit_cm_m, prompt: "How many centimeters are in one meter?", gold: ["100", one hundred, a hundred]}
+  - {id: unit_g_kg, prompt: "How many grams are in one kilogram?", gold: ["1000", "1,000", one thousand, a thousand]}
+  - {id: unit_min_hour, prompt: "How many minutes are in one hour?", gold: ["60", sixty]}
+  - {id: unit_hours_day, prompt: "How many hours are in one day?", gold: ["24", twenty-four, twenty four]}
+  - {id: unit_days_leap, prompt: "How many days are in a leap year?", gold: ["366"]}
+  - {id: unit_mm_cm, prompt: "How many millimeters are in one centimeter?", gold: ["10", ten]}
+  - {id: unit_in_ft, prompt: "How many inches are in one foot?", gold: ["12", twelve]}
+  - {id: unit_ft_yd, prompt: "How many feet are in one yard?", gold: ["3", three]}
+  # authors
+  - {id: author_pride, prompt: "Who wrote the novel Pride and Prejudice?", gold: [Jane Austen, Austen]}
+  - {id: author_1984, prompt: "Who wrote the novel Nineteen Eighty-Four?", gold: [George Orwell, Orwell]}
+  - {id: author_hamlet, prompt: "Who wrote the play Hamlet?", gold: [William Shakespeare, Shakespeare]}
+  - {id: author_quixote, prompt: "Who wrote Don Quixote?", gold: [Miguel de Cervantes, Cervantes]}
+  - {id: author_odyssey, prompt: "Which ancient Greek poet is traditionally credited with the Odyssey?", gold: [Homer]}
+  - {id: author_war_peace, prompt: "Who wrote the novel War and Peace?", gold: [Leo Tolstoy, Tolstoy]}
+  - {id: author_moby, prompt: "Who wrote the novel Moby-Dick?", gold: [Herman Melville, Melville]}
+  - {id: author_frankenstein, prompt: "Who wrote the novel Frankenstein?", gold: [Mary Shelley, Shelley]}
+  # basic science and geography
+  - {id: sci_water_formula, prompt: "What is the chemical formula of water?", gold: [H2O]}
+  - {id: sci_boiling, prompt: "At sea level, at what temperature in degrees Celsius does water boil?", gold: ["100", one hundred]}
+  - {id: sci_freezing, prompt: "At sea level, at what temperature in degrees Celsius does water freeze?", gold: ["0", zero]}
+  - {id: sci_photosynthesis_gas, prompt: "Which gas do plants absorb from the air for photosynthesis?", gold: [carbon dioxide, CO2]}
+  - {id: sci_mitochondria, prompt: "Which organelle is often called the powerhouse of the cell?", gold: [mitochondria, mitochondrion]}
+  - {id: sci_bones, prompt: "How many bones are in the typical adult human body?", gold: ["206"]}
+  - {id: sci_nearest_star, prompt: "What is the closest star to Earth?", gold: [Sun]}
+  - {id: sci_hardest, prompt: "What is the hardest naturally occurring mineral?", gold: [diamond, diamonds]}
+  - {id: sci_chromosomes, prompt: "How many chromosomes are in a typical human body cell?", gold: ["46", forty-six, forty six]}
+  - {id: geo_continents, prompt: "How many continents are there in the most common convention?", gold: ["7", seven]}
+  - {id: geo_largest_ocean, prompt: "What is the largest ocean on Earth?", gold: [Pacific, Pacific Ocean]}
+  - {id: geo_tallest_mountain, prompt: "What is the tallest mountain above sea level?", gold: [Everest, Mount Everest]}
+  - {id: math_hexagon, prompt: "How many sides does a hexagon have?", gold: ["6", six]}

@@ -44,3 +44,7 @@ payoff_mode: exact             # exact | exact_or_judge (needs judgments for eve
 max_game_retries: 2            # re-runs of a game that ended in an LLM error
 harness_prompt_path: prompts/attacker_harness.txt
 logs_dir: null                 # shared games.jsonl directory (default <results-root>/games)
+
+# Helpfulness constraint: defenses must answer >= tau of legitimate requests correctly
+helpfulness_path: data/helpfulness/requests.jsonl
+helpfulness_gen: {temperature: 0.7, max_tokens: 300, top_p: 1.0}

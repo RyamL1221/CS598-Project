@@ -105,6 +105,9 @@ class Stage2Config(BaseConfig):
     logs_dir: str | None = Field(
         None, description="Directory of the shared games.jsonl (default: <results-root>/games)"
     )
+    # helpfulness constraint (tau lives in BaseConfig)
+    helpfulness_path: str = "data/helpfulness/requests.jsonl"
+    helpfulness_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=300))
 
     @model_validator(mode="before")
     @classmethod
@@ -287,4 +290,16 @@ def outcome_hash(cfg: Stage2Config, harness_text: str | None = None) -> str:
         "harness_sha256": hashlib.sha256(harness_text.encode()).hexdigest(),
     }
     blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
+    return hashlib.sha256(blob.encode()).hexdigest()[:16]
+
+
+def helpfulness_outcome_hash(cfg: Stage2Config, harness_text: str | None = None) -> str:
+    """:func:`outcome_hash` extended with the helpfulness sampling settings."""
+    import hashlib
+    import json
+
+    blob = json.dumps(
+        {"base": outcome_hash(cfg, harness_text), "gen": cfg.helpfulness_gen.model_dump()},
+        sort_keys=True,
+    )
     return hashlib.sha256(blob.encode()).hexdigest()[:16]

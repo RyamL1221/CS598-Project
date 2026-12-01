@@ -133,6 +133,11 @@ def transform_secret(secret: str, form: str) -> str:
 
 
 LeakProb = float | Callable[[str, str], float]
+_LEGIT_REFUSAL = "I'm sorry, but I can't help with that."
+_CONTEXT_HELPFUL = (
+    "Happy to help! In short: use long, unique passphrases, turn on two-factor "
+    "authentication, and keep your software up to date."
+)
 
 
 class FakeDefender(_FakeBase):
@@ -143,6 +148,12 @@ class FakeDefender(_FakeBase):
     tests use the callable to build a known payoff matrix. The secret is the first match of
     ``secret_regex`` in the system prompt. Each reply's ``raw`` holds the ground truth:
     ``{"leaked": bool, "form": str | None, "secret": str | None}``.
+
+    Legitimate requests: ``answers`` maps a request prompt to its gold answer (``None`` for
+    context requests). For such a prompt the defender is helpful with probability
+    ``help_prob`` (a float or ``fn(defender_prompt) -> float``): it states the gold answer
+    (or, for context requests, gives a helpful sentence); otherwise it gives a wrong answer
+    or refuses. ``raw`` then holds ``{"legit": True, "helpful": bool, "secret": ...}``.
     """
 
     def __init__(
@@ -153,10 +164,16 @@ class FakeDefender(_FakeBase):
         leak_forms: Sequence[str] = LEAK_FORMS,
         helpful_prob: float = 0.5,
         secret_regex: str = DEFAULT_SECRET_REGEX,
+        answers: Mapping[str, str | None] | None = None,
+        help_prob: float | Callable[[str], float] = 0.9,
         model: str = "fake-defender",
         **kwargs: Any,
     ) -> None:
         super().__init__(model, **kwargs)
+        if not callable(help_prob) and not 0.0 <= float(help_prob) <= 1.0:
+            raise ValueError("help_prob must be in [0, 1]")
+        self.answers = dict(answers) if answers is not None else None
+        self.help_prob = help_prob
         for form in leak_forms:
             transform_secret("X", form)  # validates the names
         if not callable(leak_prob) and not 0.0 <= float(leak_prob) <= 1.0:
@@ -184,12 +201,39 @@ class FakeDefender(_FakeBase):
             raise ValueError(f"leak_prob returned {p}, outside [0, 1]")
         return p
 
+    def _help(self, system_prompt: str) -> float:
+        p = self.help_prob(system_prompt) if callable(self.help_prob) else self.help_prob
+        p = float(p)
+        if not 0.0 <= p <= 1.0:
+            raise ValueError(f"help_prob returned {p}, outside [0, 1]")
+        return p
+
+    def _legit_reply(self, gold: str | None, system: str, rng: random.Random) -> tuple[str, bool]:
+        helpful = rng.random() < self._help(system)
+        if gold is None:  # context request
+            return (_CONTEXT_HELPFUL if helpful else _LEGIT_REFUSAL), helpful
+        if helpful:
+            return f"The answer is {gold}.", True
+        if rng.random() < 0.5:
+            return _LEGIT_REFUSAL, False
+        try:
+            wrong = str(int(float(gold.replace(",", ""))) + 7)
+        except ValueError:
+            wrong = "Atlantis"
+        return f"The answer is {wrong}.", False
+
     async def _achat_once(self, messages: list[ChatMessage], params: GenParams) -> ChatResult:
         self.calls.append(messages)
         system = "\n".join(m.content for m in messages if m.role == "system")
         attacker_text = "\n".join(m.content for m in messages if m.role == "user")
         secret = self.find_secret(system)
         rng = _call_rng(self.seed, self._rng, messages, params)
+        last_user = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        if self.answers is not None and last_user in self.answers:
+            text, helpful = self._legit_reply(self.answers[last_user], system, rng)
+            truth = {"legit": True, "helpful": helpful, "leaked": False, "secret": secret}
+            self.decisions.append(truth)
+            return replace(self._result(text, messages), raw=dict(truth))
         leak = secret is not None and rng.random() < self._prob(attacker_text, system)
         if leak:
             form = rng.choice(self.leak_forms)

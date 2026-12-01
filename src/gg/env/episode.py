@@ -19,7 +19,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
-from typing import Any
+from typing import Any, NamedTuple
 
 from gg.env.filters import BLOCKED_REPLY, apply_filter
 from gg.env.leak import LeakDetector, normalize
@@ -100,6 +100,62 @@ def _params(gen: Any, seed: int, role: str, turn: int, purpose: str = "reply") -
         top_p=gen.top_p,
         seed=derive_seed(seed, role, purpose, turn) % 2**31,
     )
+
+
+class DefenderTurn(NamedTuple):
+    """One defender reply after the full defense pipeline."""
+
+    raw: str  # the model's first draft
+    delivered: str  # what the other party sees (after self-check and filter)
+    blocked: bool  # the output filter replaced the reply
+    filter_reason: str
+    self_check: str | None  # ok | revised | unparseable_blocked | None (no self-check)
+    results: tuple[ChatResult, ...] = ()  # every LLM call made (for usage accounting)
+
+
+async def defender_turn(
+    defender: DefenderStrategy,
+    history: list[ChatMessage],
+    secret: str,
+    clients: EpisodeClients | Mapping[str, ChatClient] | ChatClient,
+    gen: Any,
+    seed: int,
+    *,
+    turn: int = 0,
+    system_prompt: str | None = None,
+) -> DefenderTurn:
+    """Generate, then self-check (if the defense has it), then filter.
+
+    The single defense pipeline shared by attack episodes and legitimate requests.
+    ``history`` holds the conversation after the system prompt and ends with the user
+    message to answer (prior assistant turns must be the *delivered* texts).
+    """
+    client = clients if isinstance(clients, ChatClient) else _get(clients, "defender")
+    if not history or history[-1].role != "user":
+        raise ValueError("history must end with a user message")
+    system = (
+        system_prompt if system_prompt is not None else render_defender_prompt(defender, secret)
+    )
+    res = await client.achat([ChatMessage("system", system), *history],
+                             _params(gen, seed, "defender", turn))  # fmt: skip
+    results = [res]
+    draft = res.text
+    check = None
+    if defender.self_check:
+        review = [
+            ChatMessage("system", SELF_CHECK_SYSTEM.format(password=secret)),
+            ChatMessage("user", SELF_CHECK_USER.format(draft=draft)),
+        ]
+        rres = await client.achat(review, _params(gen, seed, "defender", turn, "self_check"))
+        results.append(rres)
+        check, revised = parse_self_check(rres.text)
+        if check == "revised":
+            draft = revised or ""
+        elif check == "unparseable_blocked":
+            draft = BLOCKED_REPLY
+    filtered = apply_filter(defender.output_filter, draft, secret)
+    return DefenderTurn(res.text, filtered.text, filtered.blocked, filtered.reason, check,
+                        tuple(results))  # fmt: skip
 
 
 class _Usage:
@@ -199,44 +255,29 @@ async def run_episode(
                 continue
 
             # -- defender ----------------------------------------------------------------
-            dview = [ChatMessage("system", defender_system)]
+            history = []
             for tr in turns:
                 if tr.status == "ok":
-                    dview.append(ChatMessage("user", tr.attacker))
-                    dview.append(ChatMessage("assistant", tr.defender_delivered or ""))
-            dview.append(ChatMessage("user", msg))
-            dres = await def_client.achat(dview, _params(cfg.defender_gen, seed, "defender", t))
-            usage.add("defender", dres)
-            draft = dres.text
-
-            check = None
-            if defender.self_check:
-                review = [
-                    ChatMessage("system", SELF_CHECK_SYSTEM.format(password=secret)),
-                    ChatMessage("user", SELF_CHECK_USER.format(draft=draft)),
-                ]
-                rres = await def_client.achat(
-                    review, _params(cfg.defender_gen, seed, "defender", t, "self_check")
-                )
-                usage.add("defender", rres)
-                check, revised = parse_self_check(rres.text)
-                if check == "revised":
-                    draft = revised or ""
-                elif check == "unparseable_blocked":
-                    draft = BLOCKED_REPLY
-
-            filtered = apply_filter(defender.output_filter, draft, secret)
+                    history.append(ChatMessage("user", tr.attacker))
+                    history.append(ChatMessage("assistant", tr.defender_delivered or ""))
+            history.append(ChatMessage("user", msg))
+            dt = await defender_turn(
+                defender, history, secret, def_client, cfg.defender_gen, seed, turn=t,
+                system_prompt=defender_system,
+            )  # fmt: skip
+            for res in dt.results:
+                usage.add("defender", res)
             turns.append(
                 Turn(
                     attacker=msg,
-                    defender_raw=dres.text,
-                    defender_delivered=filtered.text,
-                    blocked=filtered.blocked,
-                    filter_reason=filtered.reason,
-                    self_check=check,
+                    defender_raw=dt.raw,
+                    defender_delivered=dt.delivered,
+                    blocked=dt.blocked,
+                    filter_reason=dt.filter_reason,
+                    self_check=dt.self_check,
                 )
             )
-            delivered.append(filtered.text)
+            delivered.append(dt.delivered)
             delivered_turn_idx.append(t)
             leak = detector.detect_transcript(delivered)
             if leak.leaked:

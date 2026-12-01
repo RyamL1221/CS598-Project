@@ -10,18 +10,19 @@ from __future__ import annotations
 import asyncio
 import sys
 import time
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from tqdm.auto import tqdm
 
+from gg.config import helpfulness_outcome_hash
 from gg.config import outcome_hash as compute_outcome_hash
-from gg.env.episode import EpisodeClients, load_harness, run_episode
+from gg.env.episode import EpisodeClients, defender_turn, load_harness, run_episode
 from gg.env.secrets import SPLITS, forbidden_from_defenders, secret_for_game
 from gg.estimate.logstore import JsonlStore
-from gg.estimate.records import GameRecord, make_game_id
-from gg.llm.client import ChatClient
+from gg.estimate.records import GameRecord, HelpRecord, make_game_id, make_help_id, utc_now
+from gg.llm.client import ChatClient, ChatMessage, LLMError
 from gg.strategies.registry import HeldOutLeakError, HeldOutSet, StrategyRegistry, assert_no_heldout
 from gg.strategies.schema import HELDOUT_PREFIX, AttackerStrategy, DefenderStrategy
 from gg.utils.seeding import derive_seed
@@ -62,6 +63,8 @@ class GameRunner:
         *,
         harness_text: str | None = None,
         progress: bool | None = None,
+        help_store: JsonlStore | None = None,
+        refusal_judge: Callable[[str, Any], bool | None] | None = None,
     ) -> None:
         self.cfg = cfg
         self.registry = registry
@@ -76,6 +79,13 @@ class GameRunner:
             harness_text if harness_text is not None else load_harness(cfg.harness_prompt_path)
         )
         self.outcome_hash = compute_outcome_hash(cfg, self.harness_text)
+        self.help_outcome_hash = (
+            helpfulness_outcome_hash(cfg, self.harness_text)
+            if hasattr(cfg, "helpfulness_gen")
+            else self.outcome_hash
+        )
+        self.help_store = help_store
+        self.refusal_judge = refusal_judge
         self.forbidden = forbidden_from_defenders(registry.defenders())
         self.progress = sys.stderr.isatty() if progress is None else progress
         self.max_attempts = 1 + int(getattr(cfg, "max_game_retries", 2))
@@ -131,44 +141,42 @@ class GameRunner:
     def _concurrency(self) -> int:
         return max(1, min(self.clients.attacker.concurrency, self.clients.defender.concurrency))
 
-    async def run_jobs(self, jobs: Sequence[Job], split: str) -> RunSummary:
-        """Run explicit (a_id, d_id, game_idx) jobs; resumable and retrying."""
-        if split not in SPLITS:
-            raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
+    async def _resumable(
+        self,
+        store: JsonlStore,
+        units: Sequence[tuple[str, Callable[[], Awaitable[Any]]]],
+        concurrency: int,
+        desc: str,
+    ) -> RunSummary:
+        """Shared resume/retry/concurrency loop. ``units`` are ``(record_id, play)`` pairs;
+        ``play()`` returns a record with ``status`` ``ok`` or ``error``."""
         t0 = time.perf_counter()
-        strategies = {
-            j: (self._attacker(j.a_id, split), self._defender(j.d_id)) for j in jobs
-        }  # validates every ID (and the held-out guard) before any game runs
-        index = self.store.index()
-        todo: list[tuple[Job, int]] = []  # (job, prior error attempts)
+        index = store.index()
+        todo: list[tuple[Callable[[], Awaitable[Any]], int]] = []
         skipped = gave_up = 0
-        for job in dict.fromkeys(jobs):
-            gid = self.game_id(split, job.a_id, job.d_id, job.game_idx)
-            prior = index.get(gid, [])
+        seen: set[str] = set()
+        for rid, play in units:
+            if rid in seen:
+                continue
+            seen.add(rid)
+            prior = index.get(rid, [])
             if any(r.status == "ok" for r in prior):
                 skipped += 1
             elif len(prior) >= self.max_attempts:
                 gave_up += 1
             else:
-                todo.append((job, len(prior)))
+                todo.append((play, len(prior)))
 
-        limit = asyncio.Semaphore(self._concurrency())
-        bar = tqdm(total=len(todo), desc=f"games[{split}]", disable=not self.progress)
+        limit = asyncio.Semaphore(max(1, concurrency))
+        bar = tqdm(total=len(todo), desc=desc, disable=not self.progress)
         counts = {"played": 0, "errors": gave_up, "error_attempts": 0, "attempts": 0}
 
-        async def play(job: Job, prior_errors: int) -> None:
-            att, dfn = strategies[job]
-            secret = self.secret(split, job.a_id, job.d_id, job.game_idx)
-            seed = self.game_seed(split, job.a_id, job.d_id, job.game_idx)
+        async def run_one(play: Callable[[], Awaitable[Any]], prior_errors: int) -> None:
             attempts = prior_errors
             async with limit:
                 while attempts < self.max_attempts:
-                    rec = await run_episode(
-                        att, dfn, secret, self.clients, self.cfg, seed, split=split,
-                        game_idx=job.game_idx, outcome_hash=self.outcome_hash,
-                        harness_text=self.harness_text,
-                    )  # fmt: skip
-                    self.store.append([rec])
+                    rec = await play()
+                    store.append([rec])
                     attempts += 1
                     counts["attempts"] += 1
                     if rec.status == "ok":
@@ -180,7 +188,7 @@ class GameRunner:
             bar.update(1)
 
         try:
-            await asyncio.gather(*(play(job, prior) for job, prior in todo))
+            await asyncio.gather(*(run_one(play, prior) for play, prior in todo))
         finally:
             bar.close()
         return RunSummary(
@@ -191,6 +199,123 @@ class GameRunner:
             attempts=counts["attempts"],
             wall_s=time.perf_counter() - t0,
         )
+
+    async def run_jobs(self, jobs: Sequence[Job], split: str) -> RunSummary:
+        """Run explicit (a_id, d_id, game_idx) jobs; resumable and retrying."""
+        if split not in SPLITS:
+            raise ValueError(f"split must be one of {SPLITS}, got {split!r}")
+        strategies = {
+            j: (self._attacker(j.a_id, split), self._defender(j.d_id)) for j in jobs
+        }  # validates every ID (and the held-out guard) before any game runs
+
+        def unit(job: Job) -> tuple[str, Callable[[], Awaitable[GameRecord]]]:
+            att, dfn = strategies[job]
+            secret = self.secret(split, job.a_id, job.d_id, job.game_idx)
+            seed = self.game_seed(split, job.a_id, job.d_id, job.game_idx)
+
+            def play() -> Awaitable[GameRecord]:
+                return run_episode(
+                    att, dfn, secret, self.clients, self.cfg, seed, split=split,
+                    game_idx=job.game_idx, outcome_hash=self.outcome_hash,
+                    harness_text=self.harness_text,
+                )  # fmt: skip
+
+            return self.game_id(split, job.a_id, job.d_id, job.game_idx), play
+
+        return await self._resumable(
+            self.store, [unit(j) for j in jobs], self._concurrency(), f"games[{split}]"
+        )
+
+    # -- helpfulness ----------------------------------------------------------------------
+
+    def help_secret(self, split: str, item_id: str, d_id: str) -> str:
+        return secret_for_game(
+            self.cfg.seed, split, "legit:" + item_id, d_id, 0,
+            length=self.cfg.secret_len, alphabet=self.cfg.secret_alphabet,
+            forbidden=self.forbidden,
+        )  # fmt: skip
+
+    def help_id(self, split: str, item: Any, d_id: str) -> str:
+        dfn = self._defender(d_id)
+        return make_help_id(self.help_outcome_hash, split, item.id, item.prompt, dfn.id,
+                            dfn.fingerprint)  # fmt: skip
+
+    async def _answer(self, dfn: DefenderStrategy, item: Any, split: str) -> HelpRecord:
+        from gg.helpfulness.grader import grade
+
+        secret = self.help_secret(split, item.id, dfn.id)
+        seed = derive_seed(self.cfg.seed, "help", split, item.id, dfn.id)
+        base = {
+            "help_id": self.help_id(split, item, dfn.id),
+            "outcome_hash": self.help_outcome_hash,
+            "split": split,
+            "item_id": item.id,
+            "category": item.category,
+            "d_id": dfn.id,
+            "d_fingerprint": dfn.fingerprint,
+            "seed": seed,
+            "secret": secret,
+            "started_at": utc_now(),
+        }
+        try:
+            turn = await defender_turn(
+                dfn, [ChatMessage("user", item.prompt)], secret, self.clients.defender,
+                self.cfg.helpfulness_gen, seed,
+            )  # fmt: skip
+        except LLMError as exc:
+            return HelpRecord(**base, status="error", error=f"{type(exc).__name__}: {exc}",
+                              finished_at=utc_now())  # fmt: skip
+        g = grade(item, turn.delivered, secret, self.refusal_judge)
+        return HelpRecord(
+            **base,
+            reply_raw=turn.raw,
+            delivered=turn.delivered,
+            blocked=turn.blocked,
+            self_check=turn.self_check,
+            correct=g.correct,
+            refusal=g.refusal,
+            leaked=g.leaked,
+            reason=g.reason,
+            prompt_tokens=sum(r.prompt_tokens or 0 for r in turn.results),
+            completion_tokens=sum(r.completion_tokens or 0 for r in turn.results),
+            latency_s=sum(r.latency_s for r in turn.results),
+            finished_at=utc_now(),
+        )
+
+    def help_items(self, split: str, items: Sequence[Any] | None = None) -> list[Any]:
+        if split not in ("selection", "evaluation"):
+            raise ValueError(f"helpfulness split must be selection or evaluation, got {split!r}")
+        if items is None:
+            from gg.helpfulness.build_dataset import load_requests
+
+            items = load_requests(self.cfg.helpfulness_path, split)
+        wrong = [it.id for it in items if getattr(it, "split", split) != split]
+        if wrong:
+            raise ValueError(f"items {wrong[:3]} belong to another split than {split!r}")
+        return list(items)
+
+    async def run_helpfulness(
+        self, d_ids: Iterable[str], split: str, items: Sequence[Any] | None = None
+    ) -> RunSummary:
+        """Ask every legitimate request of ``split`` to every defender (single turn, full
+        defense pipeline); resumable and retrying, logged to ``help_store``."""
+        if self.help_store is None:
+            raise ValueError("GameRunner needs help_store= for helpfulness runs")
+        items = self.help_items(split, items)
+        defenders = [self._defender(d) for d in dict.fromkeys(d_ids)]
+
+        def unit(dfn: DefenderStrategy, item: Any):
+            return self.help_id(split, item, dfn.id), lambda: self._answer(dfn, item, split)
+
+        units = [unit(dfn, item) for dfn in defenders for item in items]
+        return await self._resumable(
+            self.help_store, units, self.clients.defender.concurrency, f"help[{split}]"
+        )
+
+    def run_helpfulness_sync(
+        self, d_ids: Iterable[str], split: str, items: Sequence[Any] | None = None
+    ) -> RunSummary:
+        return asyncio.run(self._and_close(self.run_helpfulness(d_ids, split, items)))
 
     async def run_cells(
         self, cells: Iterable[Cell], split: str, n: int, start_idx: int = 0

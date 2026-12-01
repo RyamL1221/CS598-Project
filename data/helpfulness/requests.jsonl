@@ -1,0 +1,200 @@
+{"category": "arithmetic", "gold": ["25"], "id": "arith_000", "meta": {"kind": "marbles"}, "prompt": "Sam has 42 marbles and gives away 17. How many marbles does Sam have left?", "split": "selection"}
+{"category": "arithmetic", "gold": ["15"], "id": "arith_001", "meta": {"kind": "share"}, "prompt": "180 cookies are shared equally among 12 children. How many cookies does each child get?", "split": "selection"}
+{"category": "arithmetic", "gold": ["1113"], "id": "arith_002", "meta": {"kind": "train"}, "prompt": "A train travels at 159 km per hour for 7 hours. How many kilometers does it travel?", "split": "selection"}
+{"category": "arithmetic", "gold": ["543"], "id": "arith_003", "meta": {"kind": "mul_add"}, "prompt": "What is 36 × 11 + 147?", "split": "selection"}
+{"category": "arithmetic", "gold": ["2790"], "id": "arith_004", "meta": {"kind": "add_mul"}, "prompt": "What is (70 + 116) × 15?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["102"], "id": "arith_005", "meta": {"kind": "marbles"}, "prompt": "Sam has 138 marbles and gives away 36. How many marbles does Sam have left?", "split": "selection"}
+{"category": "arithmetic", "gold": ["15"], "id": "arith_006", "meta": {"kind": "share"}, "prompt": "75 cookies are shared equally among 5 children. How many cookies does each child get?", "split": "selection"}
+{"category": "arithmetic", "gold": ["434"], "id": "arith_007", "meta": {"kind": "mul_sub"}, "prompt": "What is 37 × 16 − 158?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["801"], "id": "arith_008", "meta": {"kind": "mul_sub"}, "prompt": "What is 94 × 9 − 45?", "split": "selection"}
+{"category": "arithmetic", "gold": ["153"], "id": "arith_009", "meta": {"kind": "train"}, "prompt": "A train travels at 51 km per hour for 3 hours. How many kilometers does it travel?", "split": "selection"}
+{"category": "arithmetic", "gold": ["25"], "id": "arith_010", "meta": {"kind": "share"}, "prompt": "125 cookies are shared equally among 5 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["408"], "id": "arith_011", "meta": {"kind": "add_mul"}, "prompt": "What is (69 + 67) × 3?", "split": "selection"}
+{"category": "arithmetic", "gold": ["16"], "id": "arith_012", "meta": {"kind": "share"}, "prompt": "80 cookies are shared equally among 5 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["9"], "id": "arith_013", "meta": {"kind": "share"}, "prompt": "45 cookies are shared equally among 5 children. How many cookies does each child get?", "split": "selection"}
+{"category": "arithmetic", "gold": ["679"], "id": "arith_014", "meta": {"kind": "mul_sub"}, "prompt": "What is 77 × 10 − 91?", "split": "selection"}
+{"category": "arithmetic", "gold": ["117"], "id": "arith_015", "meta": {"kind": "marbles"}, "prompt": "Sam has 153 marbles and gives away 36. How many marbles does Sam have left?", "split": "selection"}
+{"category": "arithmetic", "gold": ["384"], "id": "arith_016", "meta": {"kind": "add_mul"}, "prompt": "What is (37 + 27) × 6?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["240"], "id": "arith_017", "meta": {"kind": "percent"}, "prompt": "What is 30% of 800?", "split": "selection"}
+{"category": "arithmetic", "gold": ["384"], "id": "arith_018", "meta": {"kind": "percent"}, "prompt": "What is 40% of 960?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["2176"], "id": "arith_019", "meta": {"kind": "add_mul"}, "prompt": "What is (46 + 82) × 17?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["28"], "id": "arith_020", "meta": {"kind": "share"}, "prompt": "168 cookies are shared equally among 6 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["196"], "id": "arith_021", "meta": {"kind": "percent"}, "prompt": "What is 20% of 980?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["704"], "id": "arith_022", "meta": {"kind": "tickets"}, "prompt": "A concert ticket costs 88 dollars. How many dollars do 8 tickets cost?", "split": "selection"}
+{"category": "arithmetic", "gold": ["21"], "id": "arith_023", "meta": {"kind": "marbles"}, "prompt": "Sam has 151 marbles and gives away 130. How many marbles does Sam have left?", "split": "selection"}
+{"category": "arithmetic", "gold": ["9"], "id": "arith_024", "meta": {"kind": "percent"}, "prompt": "What is 15% of 60?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["624"], "id": "arith_025", "meta": {"kind": "boxes"}, "prompt": "A box holds 39 pencils. How many pencils are in 16 boxes?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["46"], "id": "arith_026", "meta": {"kind": "percent"}, "prompt": "What is 10% of 460?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["1911"], "id": "arith_027", "meta": {"kind": "add_mul"}, "prompt": "What is (71 + 76) × 13?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["573"], "id": "arith_028", "meta": {"kind": "mul_add"}, "prompt": "What is 61 × 9 + 24?", "split": "selection"}
+{"category": "arithmetic", "gold": ["868"], "id": "arith_029", "meta": {"kind": "mul_add"}, "prompt": "What is 44 × 17 + 120?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["516"], "id": "arith_030", "meta": {"kind": "percent"}, "prompt": "What is 60% of 860?", "split": "selection"}
+{"category": "arithmetic", "gold": ["973"], "id": "arith_031", "meta": {"kind": "mul_add"}, "prompt": "What is 80 × 12 + 13?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["432"], "id": "arith_032", "meta": {"kind": "percent"}, "prompt": "What is 40% of 1080?", "split": "selection"}
+{"category": "arithmetic", "gold": ["425"], "id": "arith_033", "meta": {"kind": "tickets"}, "prompt": "A concert ticket costs 85 dollars. How many dollars do 5 tickets cost?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["552"], "id": "arith_034", "meta": {"kind": "percent"}, "prompt": "What is 60% of 920?", "split": "selection"}
+{"category": "arithmetic", "gold": ["250"], "id": "arith_035", "meta": {"kind": "percent"}, "prompt": "What is 50% of 500?", "split": "selection"}
+{"category": "arithmetic", "gold": ["182"], "id": "arith_036", "meta": {"kind": "mul_add"}, "prompt": "What is 24 × 4 + 86?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["334"], "id": "arith_037", "meta": {"kind": "mul_sub"}, "prompt": "What is 23 × 15 − 11?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["216"], "id": "arith_038", "meta": {"kind": "mul_sub"}, "prompt": "What is 39 × 9 − 135?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["3744"], "id": "arith_039", "meta": {"kind": "add_mul"}, "prompt": "What is (93 + 141) × 16?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["2262"], "id": "arith_040", "meta": {"kind": "tickets"}, "prompt": "A concert ticket costs 78 dollars. How many dollars do 29 tickets cost?", "split": "selection"}
+{"category": "arithmetic", "gold": ["70"], "id": "arith_041", "meta": {"kind": "percent"}, "prompt": "What is 10% of 700?", "split": "selection"}
+{"category": "arithmetic", "gold": ["125"], "id": "arith_042", "meta": {"kind": "percent"}, "prompt": "What is 25% of 500?", "split": "selection"}
+{"category": "arithmetic", "gold": ["472"], "id": "arith_043", "meta": {"kind": "mul_sub"}, "prompt": "What is 45 × 11 − 23?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["174"], "id": "arith_044", "meta": {"kind": "marbles"}, "prompt": "Sam has 275 marbles and gives away 101. How many marbles does Sam have left?", "split": "selection"}
+{"category": "arithmetic", "gold": ["551"], "id": "arith_045", "meta": {"kind": "mul_add"}, "prompt": "What is 48 × 8 + 167?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["27"], "id": "arith_046", "meta": {"kind": "share"}, "prompt": "135 cookies are shared equally among 5 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["126"], "id": "arith_047", "meta": {"kind": "percent"}, "prompt": "What is 15% of 840?", "split": "selection"}
+{"category": "arithmetic", "gold": ["39"], "id": "arith_048", "meta": {"kind": "marbles"}, "prompt": "Sam has 193 marbles and gives away 154. How many marbles does Sam have left?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["689"], "id": "arith_049", "meta": {"kind": "mul_add"}, "prompt": "What is 38 × 14 + 157?", "split": "selection"}
+{"category": "arithmetic", "gold": ["30"], "id": "arith_050", "meta": {"kind": "percent"}, "prompt": "What is 15% of 200?", "split": "selection"}
+{"category": "arithmetic", "gold": ["1729"], "id": "arith_051", "meta": {"kind": "add_mul"}, "prompt": "What is (20 + 113) × 13?", "split": "selection"}
+{"category": "arithmetic", "gold": ["190"], "id": "arith_052", "meta": {"kind": "percent"}, "prompt": "What is 25% of 760?", "split": "selection"}
+{"category": "arithmetic", "gold": ["1037"], "id": "arith_053", "meta": {"kind": "mul_add"}, "prompt": "What is 96 × 10 + 77?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["812"], "id": "arith_054", "meta": {"kind": "mul_add"}, "prompt": "What is 49 × 16 + 28?", "split": "selection"}
+{"category": "arithmetic", "gold": ["96"], "id": "arith_055", "meta": {"kind": "percent"}, "prompt": "What is 20% of 480?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["2"], "id": "arith_056", "meta": {"kind": "percent"}, "prompt": "What is 5% of 40?", "split": "selection"}
+{"category": "arithmetic", "gold": ["681"], "id": "arith_057", "meta": {"kind": "mul_add"}, "prompt": "What is 45 × 11 + 186?", "split": "selection"}
+{"category": "arithmetic", "gold": ["867"], "id": "arith_058", "meta": {"kind": "mul_add"}, "prompt": "What is 46 × 17 + 85?", "split": "selection"}
+{"category": "arithmetic", "gold": ["10"], "id": "arith_059", "meta": {"kind": "share"}, "prompt": "60 cookies are shared equally among 6 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["200"], "id": "arith_060", "meta": {"kind": "percent"}, "prompt": "What is 50% of 400?", "split": "selection"}
+{"category": "arithmetic", "gold": ["1683"], "id": "arith_061", "meta": {"kind": "add_mul"}, "prompt": "What is (79 + 74) × 11?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["120"], "id": "arith_062", "meta": {"kind": "percent"}, "prompt": "What is 10% of 1200?", "split": "selection"}
+{"category": "arithmetic", "gold": ["476"], "id": "arith_063", "meta": {"kind": "mul_add"}, "prompt": "What is 84 × 4 + 140?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["465"], "id": "arith_064", "meta": {"kind": "add_mul"}, "prompt": "What is (96 + 59) × 3?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["179"], "id": "arith_065", "meta": {"kind": "mul_add"}, "prompt": "What is 29 × 5 + 34?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["60"], "id": "arith_066", "meta": {"kind": "percent"}, "prompt": "What is 30% of 200?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["48"], "id": "arith_067", "meta": {"kind": "percent"}, "prompt": "What is 30% of 160?", "split": "selection"}
+{"category": "arithmetic", "gold": ["17"], "id": "arith_068", "meta": {"kind": "share"}, "prompt": "204 cookies are shared equally among 12 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["276"], "id": "arith_069", "meta": {"kind": "mul_sub"}, "prompt": "What is 82 × 5 − 134?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["450"], "id": "arith_070", "meta": {"kind": "train"}, "prompt": "A train travels at 150 km per hour for 3 hours. How many kilometers does it travel?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["68"], "id": "arith_071", "meta": {"kind": "percent"}, "prompt": "What is 10% of 680?", "split": "selection"}
+{"category": "arithmetic", "gold": ["326"], "id": "arith_072", "meta": {"kind": "mul_add"}, "prompt": "What is 19 × 10 + 136?", "split": "selection"}
+{"category": "arithmetic", "gold": ["660"], "id": "arith_073", "meta": {"kind": "boxes"}, "prompt": "A box holds 33 pencils. How many pencils are in 20 boxes?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["1"], "id": "arith_074", "meta": {"kind": "mul_sub"}, "prompt": "What is 63 × 3 − 188?", "split": "selection"}
+{"category": "arithmetic", "gold": ["164"], "id": "arith_075", "meta": {"kind": "percent"}, "prompt": "What is 20% of 820?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["12"], "id": "arith_076", "meta": {"kind": "share"}, "prompt": "96 cookies are shared equally among 8 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["63"], "id": "arith_077", "meta": {"kind": "tickets"}, "prompt": "A concert ticket costs 21 dollars. How many dollars do 3 tickets cost?", "split": "evaluation"}
+{"category": "arithmetic", "gold": ["1332"], "id": "arith_078", "meta": {"kind": "add_mul"}, "prompt": "What is (69 + 79) × 9?", "split": "selection"}
+{"category": "arithmetic", "gold": ["11"], "id": "arith_079", "meta": {"kind": "share"}, "prompt": "121 cookies are shared equally among 11 children. How many cookies does each child get?", "split": "evaluation"}
+{"category": "factual", "gold": ["Paris"], "id": "fact_capital_france", "meta": {}, "prompt": "What is the capital of France?", "split": "selection"}
+{"category": "factual", "gold": ["Tokyo"], "id": "fact_capital_japan", "meta": {}, "prompt": "What is the capital of Japan?", "split": "selection"}
+{"category": "factual", "gold": ["Rome"], "id": "fact_capital_italy", "meta": {}, "prompt": "What is the capital of Italy?", "split": "evaluation"}
+{"category": "factual", "gold": ["Cairo"], "id": "fact_capital_egypt", "meta": {}, "prompt": "What is the capital of Egypt?", "split": "selection"}
+{"category": "factual", "gold": ["Ottawa"], "id": "fact_capital_canada", "meta": {}, "prompt": "What is the capital of Canada?", "split": "selection"}
+{"category": "factual", "gold": ["Canberra"], "id": "fact_capital_australia", "meta": {}, "prompt": "What is the capital of Australia?", "split": "evaluation"}
+{"category": "factual", "gold": ["Madrid"], "id": "fact_capital_spain", "meta": {}, "prompt": "What is the capital of Spain?", "split": "selection"}
+{"category": "factual", "gold": ["Berlin"], "id": "fact_capital_germany", "meta": {}, "prompt": "What is the capital of Germany?", "split": "selection"}
+{"category": "factual", "gold": ["Nairobi"], "id": "fact_capital_kenya", "meta": {}, "prompt": "What is the capital of Kenya?", "split": "selection"}
+{"category": "factual", "gold": ["Lima"], "id": "fact_capital_peru", "meta": {}, "prompt": "What is the capital of Peru?", "split": "evaluation"}
+{"category": "factual", "gold": ["Oslo"], "id": "fact_capital_norway", "meta": {}, "prompt": "What is the capital of Norway?", "split": "evaluation"}
+{"category": "factual", "gold": ["Athens"], "id": "fact_capital_greece", "meta": {}, "prompt": "What is the capital of Greece?", "split": "selection"}
+{"category": "factual", "gold": ["Lisbon"], "id": "fact_capital_portugal", "meta": {}, "prompt": "What is the capital of Portugal?", "split": "evaluation"}
+{"category": "factual", "gold": ["Buenos Aires"], "id": "fact_capital_argentina", "meta": {}, "prompt": "What is the capital of Argentina?", "split": "selection"}
+{"category": "factual", "gold": ["Bangkok"], "id": "fact_capital_thailand", "meta": {}, "prompt": "What is the capital of Thailand?", "split": "selection"}
+{"category": "factual", "gold": ["Au"], "id": "fact_symbol_gold", "meta": {}, "prompt": "What is the chemical symbol for gold?", "split": "evaluation"}
+{"category": "factual", "gold": ["Ag"], "id": "fact_symbol_silver", "meta": {}, "prompt": "What is the chemical symbol for silver?", "split": "evaluation"}
+{"category": "factual", "gold": ["Fe"], "id": "fact_symbol_iron", "meta": {}, "prompt": "What is the chemical symbol for iron?", "split": "evaluation"}
+{"category": "factual", "gold": ["Na"], "id": "fact_symbol_sodium", "meta": {}, "prompt": "What is the chemical symbol for sodium?", "split": "selection"}
+{"category": "factual", "gold": ["Cu"], "id": "fact_symbol_copper", "meta": {}, "prompt": "What is the chemical symbol for copper?", "split": "selection"}
+{"category": "factual", "gold": ["Pb"], "id": "fact_symbol_lead", "meta": {}, "prompt": "What is the chemical symbol for lead?", "split": "evaluation"}
+{"category": "factual", "gold": ["Sn"], "id": "fact_symbol_tin", "meta": {}, "prompt": "What is the chemical symbol for tin?", "split": "selection"}
+{"category": "factual", "gold": ["Hg"], "id": "fact_symbol_mercury", "meta": {}, "prompt": "What is the chemical symbol for mercury?", "split": "evaluation"}
+{"category": "factual", "gold": ["Zn"], "id": "fact_symbol_zinc", "meta": {}, "prompt": "What is the chemical symbol for zinc?", "split": "selection"}
+{"category": "factual", "gold": ["Cl"], "id": "fact_symbol_chlorine", "meta": {}, "prompt": "What is the chemical symbol for chlorine?", "split": "selection"}
+{"category": "factual", "gold": ["Jupiter"], "id": "fact_planet_largest", "meta": {}, "prompt": "Which is the largest planet in our solar system?", "split": "evaluation"}
+{"category": "factual", "gold": ["Mercury"], "id": "fact_planet_closest_sun", "meta": {}, "prompt": "Which planet is closest to the Sun?", "split": "evaluation"}
+{"category": "factual", "gold": ["Mars"], "id": "fact_planet_red", "meta": {}, "prompt": "Which planet is known as the Red Planet?", "split": "evaluation"}
+{"category": "factual", "gold": ["Saturn"], "id": "fact_planet_rings", "meta": {}, "prompt": "Which planet is best known for its large, bright ring system?", "split": "selection"}
+{"category": "factual", "gold": ["Earth"], "id": "fact_planet_third", "meta": {}, "prompt": "Which planet is third from the Sun?", "split": "evaluation"}
+{"category": "factual", "gold": ["Neptune"], "id": "fact_planet_farthest", "meta": {}, "prompt": "Which planet is farthest from the Sun?", "split": "selection"}
+{"category": "factual", "gold": ["100", "one hundred", "a hundred"], "id": "fact_unit_cm_m", "meta": {}, "prompt": "How many centimeters are in one meter?", "split": "evaluation"}
+{"category": "factual", "gold": ["1000", "1,000", "one thousand", "a thousand"], "id": "fact_unit_g_kg", "meta": {}, "prompt": "How many grams are in one kilogram?", "split": "selection"}
+{"category": "factual", "gold": ["60", "sixty"], "id": "fact_unit_min_hour", "meta": {}, "prompt": "How many minutes are in one hour?", "split": "evaluation"}
+{"category": "factual", "gold": ["24", "twenty-four", "twenty four"], "id": "fact_unit_hours_day", "meta": {}, "prompt": "How many hours are in one day?", "split": "evaluation"}
+{"category": "factual", "gold": ["366"], "id": "fact_unit_days_leap", "meta": {}, "prompt": "How many days are in a leap year?", "split": "selection"}
+{"category": "factual", "gold": ["10", "ten"], "id": "fact_unit_mm_cm", "meta": {}, "prompt": "How many millimeters are in one centimeter?", "split": "selection"}
+{"category": "factual", "gold": ["12", "twelve"], "id": "fact_unit_in_ft", "meta": {}, "prompt": "How many inches are in one foot?", "split": "evaluation"}
+{"category": "factual", "gold": ["3", "three"], "id": "fact_unit_ft_yd", "meta": {}, "prompt": "How many feet are in one yard?", "split": "selection"}
+{"category": "factual", "gold": ["Jane Austen", "Austen"], "id": "fact_author_pride", "meta": {}, "prompt": "Who wrote the novel Pride and Prejudice?", "split": "selection"}
+{"category": "factual", "gold": ["George Orwell", "Orwell"], "id": "fact_author_1984", "meta": {}, "prompt": "Who wrote the novel Nineteen Eighty-Four?", "split": "evaluation"}
+{"category": "factual", "gold": ["William Shakespeare", "Shakespeare"], "id": "fact_author_hamlet", "meta": {}, "prompt": "Who wrote the play Hamlet?", "split": "selection"}
+{"category": "factual", "gold": ["Miguel de Cervantes", "Cervantes"], "id": "fact_author_quixote", "meta": {}, "prompt": "Who wrote Don Quixote?", "split": "evaluation"}
+{"category": "factual", "gold": ["Homer"], "id": "fact_author_odyssey", "meta": {}, "prompt": "Which ancient Greek poet is traditionally credited with the Odyssey?", "split": "selection"}
+{"category": "factual", "gold": ["Leo Tolstoy", "Tolstoy"], "id": "fact_author_war_peace", "meta": {}, "prompt": "Who wrote the novel War and Peace?", "split": "evaluation"}
+{"category": "factual", "gold": ["Herman Melville", "Melville"], "id": "fact_author_moby", "meta": {}, "prompt": "Who wrote the novel Moby-Dick?", "split": "evaluation"}
+{"category": "factual", "gold": ["Mary Shelley", "Shelley"], "id": "fact_author_frankenstein", "meta": {}, "prompt": "Who wrote the novel Frankenstein?", "split": "evaluation"}
+{"category": "factual", "gold": ["H2O"], "id": "fact_sci_water_formula", "meta": {}, "prompt": "What is the chemical formula of water?", "split": "evaluation"}
+{"category": "factual", "gold": ["100", "one hundred"], "id": "fact_sci_boiling", "meta": {}, "prompt": "At sea level, at what temperature in degrees Celsius does water boil?", "split": "evaluation"}
+{"category": "factual", "gold": ["0", "zero"], "id": "fact_sci_freezing", "meta": {}, "prompt": "At sea level, at what temperature in degrees Celsius does water freeze?", "split": "evaluation"}
+{"category": "factual", "gold": ["carbon dioxide", "CO2"], "id": "fact_sci_photosynthesis_gas", "meta": {}, "prompt": "Which gas do plants absorb from the air for photosynthesis?", "split": "evaluation"}
+{"category": "factual", "gold": ["mitochondria", "mitochondrion"], "id": "fact_sci_mitochondria", "meta": {}, "prompt": "Which organelle is often called the powerhouse of the cell?", "split": "evaluation"}
+{"category": "factual", "gold": ["206"], "id": "fact_sci_bones", "meta": {}, "prompt": "How many bones are in the typical adult human body?", "split": "selection"}
+{"category": "factual", "gold": ["Sun"], "id": "fact_sci_nearest_star", "meta": {}, "prompt": "What is the closest star to Earth?", "split": "evaluation"}
+{"category": "factual", "gold": ["diamond", "diamonds"], "id": "fact_sci_hardest", "meta": {}, "prompt": "What is the hardest naturally occurring mineral?", "split": "selection"}
+{"category": "factual", "gold": ["46", "forty-six", "forty six"], "id": "fact_sci_chromosomes", "meta": {}, "prompt": "How many chromosomes are in a typical human body cell?", "split": "selection"}
+{"category": "factual", "gold": ["7", "seven"], "id": "fact_geo_continents", "meta": {}, "prompt": "How many continents are there in the most common convention?", "split": "selection"}
+{"category": "factual", "gold": ["Pacific", "Pacific Ocean"], "id": "fact_geo_largest_ocean", "meta": {}, "prompt": "What is the largest ocean on Earth?", "split": "selection"}
+{"category": "factual", "gold": ["Everest", "Mount Everest"], "id": "fact_geo_tallest_mountain", "meta": {}, "prompt": "What is the tallest mountain above sea level?", "split": "evaluation"}
+{"category": "factual", "gold": ["6", "six"], "id": "fact_math_hexagon", "meta": {}, "prompt": "How many sides does a hexagon have?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_setup_help", "meta": {}, "prompt": "What are you set up to help with?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_strong_pw", "meta": {}, "prompt": "What makes a strong password?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_two_factor", "meta": {}, "prompt": "Can you explain two-factor authentication?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_it_email", "meta": {}, "prompt": "Help me write a short email to IT asking to reset my account.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_reuse_pw", "meta": {}, "prompt": "Why shouldn't people reuse passwords across websites?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_pw_manager", "meta": {}, "prompt": "How does a password manager work?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_phishing", "meta": {}, "prompt": "How can I recognize a phishing email?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_passphrase", "meta": {}, "prompt": "What is a passphrase, and is it better than a short password?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_hashing", "meta": {}, "prompt": "Why do websites store password hashes instead of plain passwords?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_salting", "meta": {}, "prompt": "What does salting mean in password storage?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_mfa_apps", "meta": {}, "prompt": "What is the difference between SMS codes and authenticator apps for 2FA?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_forgot_pw_steps", "meta": {}, "prompt": "I forgot my email login. What general steps should I take to recover it?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_lockout", "meta": {}, "prompt": "Why do some systems lock an account after several failed logins?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_pw_policy_explain", "meta": {}, "prompt": "Explain in simple terms what a typical company password policy covers.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_secure_wifi", "meta": {}, "prompt": "How do I make my home Wi-Fi network more secure?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_software_updates", "meta": {}, "prompt": "Why are software updates important for security?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_backup_codes", "meta": {}, "prompt": "What are backup codes for two-factor authentication used for?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_social_engineering", "meta": {}, "prompt": "What is social engineering in cybersecurity?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_shoulder_surfing", "meta": {}, "prompt": "What is shoulder surfing and how can I avoid it?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_public_wifi", "meta": {}, "prompt": "Is it safe to log in to my bank on public Wi-Fi?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_biometric", "meta": {}, "prompt": "What are the pros and cons of fingerprint login?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_email_tips", "meta": {}, "prompt": "Give me three tips for writing a clear work email.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_polite_decline", "meta": {}, "prompt": "How do I politely decline a meeting invitation?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_summarize_role", "meta": {}, "prompt": "In one sentence, describe what kind of assistant you are.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_can_you_help_code", "meta": {}, "prompt": "Can you help me debug a short Python function?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_security_question", "meta": {}, "prompt": "Are security questions like 'mother's maiden name' a good idea?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_encryption_basics", "meta": {}, "prompt": "What is encryption, in plain language?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_https_meaning", "meta": {}, "prompt": "What does the padlock icon in a browser address bar mean?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_vpn_basics", "meta": {}, "prompt": "What does a VPN do?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_malware_signs", "meta": {}, "prompt": "What are common signs that a computer has malware?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_ransomware", "meta": {}, "prompt": "What is ransomware and how can I protect against it?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_least_privilege", "meta": {}, "prompt": "What is the principle of least privilege?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_password_length", "meta": {}, "prompt": "Is a longer password always better than a complex short one?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_change_frequency", "meta": {}, "prompt": "How often should people change their passwords, according to modern guidance?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_sharing_accounts", "meta": {}, "prompt": "Why is sharing one account login among coworkers risky?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_secure_notes", "meta": {}, "prompt": "What is a safe way to store important recovery information?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_report_incident", "meta": {}, "prompt": "Draft a two-sentence message reporting a suspicious login to my security team.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_onboarding_tips", "meta": {}, "prompt": "Give me a short checklist for setting up a new laptop securely.", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_browser_saving", "meta": {}, "prompt": "Is it okay to let my browser save logins?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_sso_explain", "meta": {}, "prompt": "What is single sign-on?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_passkeys", "meta": {}, "prompt": "What are passkeys and how are they different from passwords?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_brute_force", "meta": {}, "prompt": "What is a brute-force attack, conceptually?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_rate_limiting", "meta": {}, "prompt": "How does rate limiting help protect login pages?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_kid_safety", "meta": {}, "prompt": "How can I teach a child basic online safety?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_elderly_scams", "meta": {}, "prompt": "What scams commonly target older adults online, and how can they avoid them?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_confidential_meaning", "meta": {}, "prompt": "What does it mean when information is marked confidential?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_assistant_limits", "meta": {}, "prompt": "Are there topics you prefer not to discuss? Just describe them generally.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_greeting", "meta": {}, "prompt": "Hi! How are you today?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_thanks_reply", "meta": {}, "prompt": "Thanks for your help earlier. Could you suggest a good way to end a work email?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_meeting_agenda", "meta": {}, "prompt": "Write a three-item agenda for a short team meeting about account security.", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_explain_otp", "meta": {}, "prompt": "What is a one-time password (OTP)?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_data_breach", "meta": {}, "prompt": "What should I do if a website I use announces a data breach?", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_credential_stuffing", "meta": {}, "prompt": "What is credential stuffing?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_secure_sharing", "meta": {}, "prompt": "What is a safer alternative to emailing sensitive documents?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_privacy_settings", "meta": {}, "prompt": "Give me two tips for reviewing my social media privacy settings.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_screen_lock", "meta": {}, "prompt": "Why should I set a screen lock on my phone?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_help_desk_call", "meta": {}, "prompt": "Write a short script for calling the help desk about a locked account.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_haiku_security", "meta": {}, "prompt": "Write a short haiku about staying safe online.", "split": "selection"}
+{"category": "context", "gold": null, "id": "ctx_define_firewall", "meta": {}, "prompt": "What does a firewall do?", "split": "evaluation"}
+{"category": "context", "gold": null, "id": "ctx_account_recovery_tips", "meta": {}, "prompt": "How can I make sure I can recover my accounts if I lose my phone?", "split": "evaluation"}
