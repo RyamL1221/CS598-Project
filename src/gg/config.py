@@ -35,9 +35,34 @@ class BaseConfig(BaseModel):
 
 
 class Stage1Config(BaseConfig):
-    """Stage 1: synthetic payoff matrix validation."""
+    """Stage 1: synthetic payoff matrix validation.
+
+    ``quick=true`` is a smoke-test mode that shrinks the coverage study and the bootstrap
+    (``QUICK``); like Stage 3's ``tiny`` it rewrites values at validation time, so the saved
+    ``config.yaml`` shows what was actually used.
+    """
+
+    QUICK: ClassVar[dict[str, int]] = {"coverage_reps": 20, "coverage_B": 100, "bootstrap_B": 200}
 
     stage: Literal["stage1"] = "stage1"
+    synthetic_params: str = Field(
+        "configs/synthetic_params.yaml", description="YAML with the synthetic game parameters"
+    )
+    sweeps: str = Field("configs/sweeps.yaml", description="YAML with the c and tau grids")
+    coverage_reps: int = Field(200, ge=1)
+    coverage_B: int = Field(300, ge=2)
+    coverage_methods: list[Literal["binomial", "beta"]] = Field(
+        default_factory=lambda: ["binomial", "beta"], min_length=1
+    )
+    workers: int = Field(1, ge=1, description="Processes for the coverage study")
+    quick: bool = False
+
+    @model_validator(mode="before")
+    @classmethod
+    def _apply_quick(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or not _BOOL.validate_python(data.get("quick", False)):
+            return data
+        return {**data, **cls.QUICK}
 
 
 class Stage2Config(BaseConfig):

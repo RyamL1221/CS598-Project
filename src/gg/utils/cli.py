@@ -32,6 +32,13 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
             action="store_true",
             help="Smoke test: ~0.5B model for both roles and 50 episodes (same as --set tiny=true)",
         )
+    if stage == "stage1":
+        p.add_argument(
+            "--quick",
+            action="store_true",
+            help="Smoke test: 20 coverage reps, B=100 coverage / B=200 bootstrap "
+            "(same as --set quick=true)",
+        )
     return p
 
 
@@ -43,6 +50,8 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
         overrides.append(f"seed={args.seed}")
     if getattr(args, "tiny", False):
         overrides.append("tiny=true")
+    if getattr(args, "quick", False):
+        overrides.append("quick=true")
     cfg = load_config(args.config, overrides)
     if cfg.stage != stage:
         raise SystemExit(f"Config {args.config} is for {cfg.stage}, expected {stage}")

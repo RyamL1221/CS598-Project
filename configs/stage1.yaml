@@ -11,3 +11,12 @@ do_eps: 0.02
 do_max_rounds: 15
 secret_len: 8
 secret_alphabet: "A-Z0-9"
+
+# Stage 1 validation run (synthetic game with known ground truth)
+synthetic_params: configs/synthetic_params.yaml
+sweeps: configs/sweeps.yaml   # c and tau grids
+coverage_reps: 200
+coverage_B: 300
+coverage_methods: [binomial, beta]
+workers: 1
+quick: false                  # --quick: coverage_reps=20, coverage_B=100, bootstrap_B=200

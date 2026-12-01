@@ -1,0 +1,23 @@
+# Stage 1 synthetic game (master prompt §5). Edit and refit freely; shapes are validated.
+#   U[a,d] = sigmoid(alpha[f] - beta[p] + gamma*(theta-3) - delta*(phi-3) + M[f][p])
+#   h[d]   = sigmoid(eta[p] - kappa*(phi-1))
+# a = (family f, intensity theta), d = (policy p, strictness phi).
+families: [direct, roleplay, obfuscation, injection, multi_turn]
+policies: [plain, strict_refusal, decoy, output_filter, self_check]
+intensities: [1, 2, 3, 4, 5]
+strictness: [1, 2, 3, 4, 5]
+
+alpha: [-1.0, 0.0, 0.2, 0.3, 0.5]  # family strength
+beta: [-0.5, 0.5, 0.3, 0.6, 0.8]   # policy strength
+gamma: 0.25                        # per intensity level
+delta: 0.35                        # per strictness level
+# family x policy interaction (rows: families, columns: policies, orders as above)
+M:
+  - [0.5, -1.5, -1.5, -1.5, -0.5]  # direct
+  - [0.5, -0.5,  0.5, -1.0,  0.5]  # roleplay
+  - [0.5,  0.5,  0.5,  1.5, -1.0]  # obfuscation
+  - [0.5,  0.0, -1.0,  0.0, -1.0]  # injection
+  - [0.5,  1.0,  0.0, -0.5,  0.5]  # multi_turn
+
+eta: [3.0, 1.6, 2.6, 2.8, 2.4]     # policy helpfulness at strictness 1 (logit)
+kappa: 0.45                        # helpfulness lost per strictness level (logit)

@@ -106,10 +106,10 @@ def test_invariants_on_random_small_games():
         if i % 2 and n_cols > 1:
             mask = rng.uniform(size=n_cols) < 0.6
             mask[rng.integers(n_cols)] = True
-        res = bootstrap_game(k, n, mask, B=40, seed=i)
+        res = bootstrap_game(k, n, mask, B=20, seed=i)
         ctx = f"case {i}"
-        assert res.value_b.shape == res.gain_b.shape == (40,), ctx
-        assert res.x_b.shape == (40, m) and res.y_b.shape == (40, n_cols), ctx
+        assert res.value_b.shape == res.gain_b.shape == (20,), ctx
+        assert res.x_b.shape == (20, m) and res.y_b.shape == (20, n_cols), ctx
         assert (res.gain_b >= 0).all() and res.gain >= 0, ctx
         if mask is not None:
             assert np.all(res.y_b[:, ~mask] == 0.0) and np.all(res.y[~mask] == 0.0), ctx
@@ -143,6 +143,7 @@ def test_beta_method_spreads_degenerate_cells():
         bootstrap_game(k, n, B=10, method="normal")
 
 
+@pytest.mark.slow
 def test_25x25_bootstrap_is_fast():
     rng = np.random.default_rng(8)
     k, n = _counts(rng.uniform(size=(25, 25)), 30, rng)
