@@ -162,3 +162,28 @@ def test_stub_cli_end_to_end(tmp_path):
     assert dir1 != dir2
     assert cfg1 == cfg2 and cfg1.tau == 0.7 and cfg1.seed == 0
     assert (dir1 / "run.log").is_file()
+
+
+def test_git_commit_ignores_untracked_files(tmp_path, monkeypatch):
+    import shutil
+    import subprocess
+
+    from gg.utils.runs import _git_commit
+
+    if shutil.which("git") is None:
+        pytest.skip("git not installed")
+    monkeypatch.chdir(tmp_path)
+    for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
+        monkeypatch.delenv(k, raising=False)
+
+    def git(*args):
+        subprocess.run(["git", *args], check=True, capture_output=True)
+
+    git("init", "-q")
+    (tmp_path / "tracked.txt").write_text("a")
+    git("add", "tracked.txt")
+    git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
+    (tmp_path / "untracked.txt").write_text("notes")  # like docs/master_prompt.md
+    assert not _git_commit().endswith("-dirty")
+    (tmp_path / "tracked.txt").write_text("b")
+    assert _git_commit().endswith("-dirty")
