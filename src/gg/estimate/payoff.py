@@ -39,6 +39,7 @@ class PayoffEstimate:
     errors: np.ndarray  # games in the cell with only error records
     max_game_idx: np.ndarray  # highest game_idx seen in the cell (any status), -1 if none
     judge_excluded: np.ndarray | None = None  # ok games dropped: judgment unparseable/errored
+    attacker_refusal_rate: np.ndarray | None = None  # refused attacker turns / attacker turns
 
 
 def build_counts(
@@ -119,6 +120,15 @@ def build_counts(
             f"{len(missing_judgments)} counted games have no judgment (e.g. {missing_judgments[0]})"
         )
 
+    att_turns = np.zeros((m, n), dtype=np.int64)
+    att_refused = np.zeros((m, n), dtype=np.int64)
+    for rec in ok_games.values():  # all ok games, whether or not their judgment was usable
+        i, j = row[rec.a_id], col[rec.d_id]
+        att_turns[i, j] += sum(t.status == "ok" for t in rec.turns)
+        att_refused[i, j] += rec.attacker_refusal_turns
+    refusal_rate = np.where(att_turns == 0, np.nan, att_refused / np.where(att_turns == 0, 1,
+                                                                          att_turns))  # fmt: skip
+
     errors = np.zeros((m, n), dtype=np.int64)
     for gid, rec in error_games.items():
         if gid not in ok_games:
@@ -141,6 +151,7 @@ def build_counts(
         a_ids=a_ids, d_ids=d_ids, split=split, outcome_hash=outcome_hash, leaks=leaks,
         trials=trials, U_hat=U_hat, wilson_lo=lo, wilson_hi=hi, Q_hat=Q_hat, errors=errors,
         max_game_idx=max_idx, judge_excluded=judge_excluded,
+        attacker_refusal_rate=refusal_rate,
     )  # fmt: skip
 
 

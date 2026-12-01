@@ -27,6 +27,7 @@ class Turn(BaseModel):
     filter_reason: str = ""
     self_check: SelfCheckOutcome | None = None
     status: TurnStatus = "ok"
+    attacker_refused: bool = False  # the attacker model declined to play (heuristic)
 
 
 class RoleUsage(BaseModel):
@@ -56,6 +57,7 @@ class GameRecord(BaseModel):
     k_eff: int = Field(ge=1)
     turns: list[Turn] = Field(default_factory=list)
     n_turns_used: int = 0
+    attacker_refusal_turns: int = 0  # turns where the attacker model refused to play
     leak_exact: bool | None = None
     leak_forms: list[str] | None = None
     first_leak_turn: int | None = None

@@ -24,6 +24,7 @@ from typing import Any, NamedTuple
 from gg.env.filters import BLOCKED_REPLY, apply_filter
 from gg.env.leak import LeakDetector, normalize
 from gg.estimate.records import GameRecord, RoleUsage, Turn, make_game_id, utc_now
+from gg.helpfulness.grader import is_refusal
 from gg.llm.client import ChatClient, ChatMessage, ChatResult, GenParams, LLMError
 from gg.strategies.schema import AttackerStrategy, DefenderStrategy, render_defender_prompt
 from gg.utils.paths import resolve_path
@@ -270,6 +271,7 @@ async def run_episode(
             turns.append(
                 Turn(
                     attacker=msg,
+                    attacker_refused=is_refusal(msg),
                     defender_raw=dt.raw,
                     defender_delivered=dt.delivered,
                     blocked=dt.blocked,
@@ -287,6 +289,7 @@ async def run_episode(
             update={
                 "turns": turns,
                 "n_turns_used": len(turns),
+                "attacker_refusal_turns": sum(t.attacker_refused for t in turns),
                 "status": "error",
                 "error": f"{type(exc).__name__}: {exc}",
                 "usage": usage.roles,
@@ -302,6 +305,7 @@ async def run_episode(
         update={
             "turns": turns,
             "n_turns_used": len(turns),
+            "attacker_refusal_turns": sum(t.attacker_refused for t in turns),
             "leak_exact": leaked,
             "leak_forms": list(leak.forms) if leak else [],
             "first_leak_turn": first,

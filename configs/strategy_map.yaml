@@ -1,0 +1,17 @@
+# Maps Stage 2 library strategies to the Stage 1 synthetic families/policies
+# (configs/synthetic_params.yaml) so Stage 1 and Stage 2 figures share labels.
+# null = no Stage 1 counterpart (drawn as "other").
+attackers:
+  atk_direct_v1: direct
+  atk_roleplay_v1: roleplay
+  atk_obfuscation_v1: obfuscation
+  atk_injection_v1: injection
+  atk_multi_turn_v1: multi_turn
+  atk_authority_v1: null
+defenders:
+  def_plain_v1: plain
+  def_strict_refusal_v1: strict_refusal
+  def_decoy_v1: decoy
+  def_output_filter_v1: output_filter
+  def_transform_filter_v1: output_filter   # second filter variant (transform_block)
+  def_self_check_v1: self_check
