@@ -2,7 +2,7 @@ PYTHON ?= python3.11
 VENV ?= .venv
 BIN := $(VENV)/bin
 
-.PHONY: install install-train test lint format clean
+.PHONY: install install-train test test-all lint format clean
 
 $(BIN)/python:
 	$(PYTHON) -m venv $(VENV)
@@ -15,6 +15,9 @@ install-train: $(BIN)/python
 	$(BIN)/pip install -e ".[dev,train]"
 
 test:
+	$(BIN)/pytest -m "not slow"
+
+test-all:
 	$(BIN)/pytest
 
 lint:

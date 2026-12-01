@@ -1,5 +1,17 @@
 """Game-theory core: LP solver, metrics, double oracle, Stackelberg, bootstrap."""
 
+from gg.game.bootstrap import (
+    BootstrapResult,
+    FixedDefenseResult,
+    admissibility_sensitivity,
+    bootstrap_fixed_defense,
+    bootstrap_game,
+    percentile_ci,
+    pivotal_cells,
+    samples_needed,
+    wilson_halfwidth,
+    wilson_interval,
+)
 from gg.game.double_oracle import (
     DOROUND_COLUMNS,
     DOResult,
@@ -38,6 +50,16 @@ from gg.game.stackelberg import (
 )
 
 __all__ = [
+    "BootstrapResult",
+    "FixedDefenseResult",
+    "admissibility_sensitivity",
+    "bootstrap_fixed_defense",
+    "bootstrap_game",
+    "percentile_ci",
+    "pivotal_cells",
+    "samples_needed",
+    "wilson_halfwidth",
+    "wilson_interval",
     "COMMITMENT_COLUMNS",
     "StackelbergSolution",
     "commitment_analysis",

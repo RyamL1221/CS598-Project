@@ -14,10 +14,8 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install
-        run: pip install -e ".[dev]"
+        run: make install PYTHON=python
       - name: Lint
-        run: |
-          ruff check .
-          ruff format --check .
+        run: make lint
       - name: Test
-        run: pytest
+        run: make test-all

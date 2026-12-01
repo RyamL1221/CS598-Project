@@ -41,6 +41,9 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-q"
+markers = [
+    "slow: long-running statistical checks (deselected by `make test`; run with `make test-all`)",
+]
 
 [tool.ruff]
 line-length = 100
