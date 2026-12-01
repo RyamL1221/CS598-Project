@@ -219,6 +219,10 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
         cfg.refusal_mode == "llm" and cfg.judge_gen.temperature == 0.0 and cfg.judge_gen.seed == 0
     )
     assert cfg.judge_prompt_path == "prompts/judge_leak.txt"
+    assert (cfg.oracle_m, cfg.oracle_screen_n, cfg.oracle_return_top) == (3, 10, 1)
+    assert cfg.oracle_gen.temperature == 0.8 and cfg.oracle_gen.max_tokens == 1500
+    assert cfg.oracle_max_retries == 2 and cfg.oracle_transcript_chars == 1500
+    assert cfg.oracle_attacker_prompt_path == "prompts/oracle_attacker.txt"
     assert load_config(CONFIGS / "stage2.yaml", ["payoff_mode=exact"]).payoff_mode == "exact"
     assert cfg.attacker_gen.max_tokens == 300 and cfg.defender_gen.max_tokens == 400
     assert cfg.max_game_retries == 2 and cfg.harness_prompt_path == "prompts/attacker_harness.txt"

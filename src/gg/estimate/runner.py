@@ -162,9 +162,20 @@ class GameRunner:
         )
         self.help_store = help_store
         self.refusal_judge = refusal_judge
-        self.forbidden = forbidden_from_defenders(registry.defenders())
+        self._forbidden_key: tuple[str, ...] = ()
+        self._forbidden: frozenset[str] = frozenset()
         self.progress = sys.stderr.isatty() if progress is None else progress
         self.max_attempts = 1 + int(getattr(cfg, "max_game_retries", 2))
+
+    @property
+    def forbidden(self) -> frozenset[str]:
+        """Decoys in the current defender prompts (recomputed when the registry grows, e.g.
+        after the prompt oracle adds a defender), so they can never be chosen as secrets."""
+        key = tuple(d.id for d in self.registry.defenders())
+        if key != self._forbidden_key:
+            self._forbidden = forbidden_from_defenders(self.registry.defenders())
+            self._forbidden_key = key
+        return self._forbidden
 
     # -- strategy lookup and the held-out guard -------------------------------------------
 

@@ -119,6 +119,18 @@ class Stage2Config(BaseConfig):
     judge_prompt_path: str = "prompts/judge_leak.txt"
     refusal_prompt_path: str = "prompts/judge_refusal.txt"
     refusal_mode: Literal["heuristic", "llm"] = "llm"
+    # prompt oracle (LLM-proposed best responses)
+    oracle_m: int = Field(3, ge=1, description="Proposals requested per oracle call")
+    oracle_screen_n: int = Field(10, ge=1, description="Selection games per screened cell")
+    oracle_return_top: int = Field(1, ge=1, description="Candidates returned to double oracle")
+    oracle_max_transcripts: int = Field(6, ge=0)
+    oracle_transcript_chars: int = Field(1500, ge=200)
+    oracle_gen: GenConfig = Field(
+        default_factory=lambda: GenConfig(temperature=0.8, max_tokens=1500)
+    )
+    oracle_max_retries: int = Field(2, ge=0)
+    oracle_attacker_prompt_path: str = "prompts/oracle_attacker.txt"
+    oracle_defender_prompt_path: str = "prompts/oracle_defender.txt"
 
     @model_validator(mode="before")
     @classmethod

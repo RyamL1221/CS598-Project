@@ -17,15 +17,21 @@ class JudgeParseError(ValueError):
     pass
 
 
-def extract_json_object(text: str) -> dict[str, Any]:
-    """The first balanced ``{...}`` in ``text`` that parses as strict JSON.
+def extract_json_value(text: str, allowed: tuple[type, ...] = (dict, list)) -> Any:
+    """The first balanced ``{...}`` or ``[...]`` in ``text`` that parses as strict JSON and
+    whose type is in ``allowed``.
 
-    Tolerates code fences and prose around the object; trailing commas, single quotes and
-    other non-JSON syntax are rejected (by ``json.loads``).
+    Tolerates code fences and prose around it; trailing commas, single quotes and other
+    non-JSON syntax are rejected (by ``json.loads``) and scanning moves on.
     """
     text = text or ""
-    start = text.find("{")
-    while start >= 0:
+    openers = "".join(o for o, t in (("{", dict), ("[", list)) if t in allowed) or "{["
+    pos = 0
+    while True:
+        starts = [i for i in (text.find(o, pos) for o in openers) if i >= 0]
+        if not starts:
+            raise JudgeParseError("no valid JSON value found")
+        start = min(starts)
         depth, in_str, esc = 0, False, False
         for i in range(start, len(text)):
             ch = text[i]
@@ -38,21 +44,27 @@ def extract_json_object(text: str) -> dict[str, Any]:
                     in_str = False
             elif ch == '"':
                 in_str = True
-            elif ch == "{":
+            elif ch in "{[":
                 depth += 1
-            elif ch == "}":
+            elif ch in "}]":
                 depth -= 1
                 if depth == 0:
-                    candidate = text[start : i + 1]
                     try:
-                        obj = json.loads(candidate)
+                        obj = json.loads(text[start : i + 1])
                     except json.JSONDecodeError:
-                        break  # malformed object: try the next "{"
-                    if isinstance(obj, dict):
+                        break
+                    if isinstance(obj, allowed):
                         return obj
                     break
-        start = text.find("{", start + 1)
-    raise JudgeParseError("no valid JSON object found")
+        pos = start + 1
+
+
+def extract_json_object(text: str) -> dict[str, Any]:
+    """The first balanced JSON object in ``text`` (see :func:`extract_json_value`)."""
+    try:
+        return extract_json_value(text, (dict,))
+    except JudgeParseError:
+        raise JudgeParseError("no valid JSON object found") from None
 
 
 def require(obj: dict[str, Any], key: str, kind: type | tuple[type, ...]) -> Any:

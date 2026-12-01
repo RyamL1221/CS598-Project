@@ -133,6 +133,11 @@ class DefenderStrategy(_StrategyBase):
         return self
 
 
+def count_secret_placeholders(text: str | None) -> int:
+    """How many secret placeholders ``text`` contains (escaped double braces don't count)."""
+    return sum(m.group(1) == _SECRET_NAME for m in _DEFENDER_TOKEN_RE.finditer(text or ""))
+
+
 def render_defender_prompt(d: DefenderStrategy, secret: str) -> str:
     """Return the defender's system prompt with the secret substituted.
 

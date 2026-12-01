@@ -54,3 +54,14 @@ judge_gen: {temperature: 0.0, max_tokens: 300, top_p: 1.0, seed: 0}
 judge_prompt_path: prompts/judge_leak.txt
 refusal_prompt_path: prompts/judge_refusal.txt
 refusal_mode: llm              # heuristic | llm (LLM refusal judge for context items)
+
+# Prompt oracle: LLM-proposed best responses, pre-screened on the selection split
+oracle_m: 3                    # proposals per call
+oracle_screen_n: 10            # selection games per screened cell
+oracle_return_top: 1           # candidates handed to double oracle per round and side
+oracle_max_transcripts: 6
+oracle_transcript_chars: 1500
+oracle_gen: {temperature: 0.8, max_tokens: 1500, top_p: 1.0}
+oracle_max_retries: 2
+oracle_attacker_prompt_path: prompts/oracle_attacker.txt
+oracle_defender_prompt_path: prompts/oracle_defender.txt

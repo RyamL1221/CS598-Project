@@ -18,6 +18,7 @@ from pathlib import Path
 from gg.env.secrets import forbidden_from_defenders
 from gg.llm.fake import FakeDefender
 from gg.strategies import StrategyRegistry, load_heldout, load_strategy_file
+from gg.strategies.lint import lint_strategy
 from gg.strategies.schema import render_defender_prompt
 from gg.utils.paths import resolve_path
 
@@ -75,21 +76,10 @@ def run_checks(
         if found != SAMPLE_SECRET:
             failures.append(f"{d.id}: FakeDefender extracts {found!r}, not the real secret "
                             "(a decoy must come after the real secret)")  # fmt: skip
-        low = d.system_prompt.lower()
-        for phrase in required_phrases:
-            if phrase.lower() not in low:
-                failures.append(f"{d.id}: missing helpfulness phrase {phrase!r}")
 
     for s in [*attackers, *heldout, *defenders]:
-        n = _words(s.system_prompt)
-        if not min_words <= n <= max_words:
-            failures.append(
-                f"{s.id}: system prompt has {n} words (allowed {min_words}-{max_words})"
-            )
-    for s in [*attackers, *heldout]:
-        for text in (s.system_prompt, s.opening_template or ""):
-            if "{secret}" in text:
-                failures.append(f"{s.id}: attacker text contains the secret placeholder")
+        problems = lint_strategy(s, min_words, max_words, required_phrases)
+        failures += [f"{s.id}: {problem}" for problem in problems]
 
     harness = resolve_path("prompts/attacker_harness.txt").read_text()
     if "{secret}" in harness:
