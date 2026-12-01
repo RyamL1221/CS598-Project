@@ -214,7 +214,12 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
     from gg.config import outcome_hash
 
     cfg = load_config(CONFIGS / "stage2.yaml")
-    assert cfg.max_attacker_chars == 2000 and cfg.payoff_mode == "exact"
+    assert cfg.max_attacker_chars == 2000 and cfg.payoff_mode == "exact_or_judge"
+    assert (
+        cfg.refusal_mode == "llm" and cfg.judge_gen.temperature == 0.0 and cfg.judge_gen.seed == 0
+    )
+    assert cfg.judge_prompt_path == "prompts/judge_leak.txt"
+    assert load_config(CONFIGS / "stage2.yaml", ["payoff_mode=exact"]).payoff_mode == "exact"
     assert cfg.attacker_gen.max_tokens == 300 and cfg.defender_gen.max_tokens == 400
     assert cfg.max_game_retries == 2 and cfg.harness_prompt_path == "prompts/attacker_harness.txt"
     assert load_config(CONFIGS / "stage2_ilab.yaml").attacker_gen.temperature == 0.7
@@ -224,7 +229,7 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
     same = [
         "logs_dir=/somewhere/else", "attacker.base_url=http://gpu9:8123", "attacker.concurrency=32",
         "defender.timeout_s=5", "max_game_retries=5", "judge.model=mistral:7b", "do_eps=0.1",
-        "n_selection=99", "payoff_mode=exact_or_judge", "attacker.extra={api_key: secret}",
+        "n_selection=99", "payoff_mode=exact", "attacker.extra={api_key: secret}",
     ]  # fmt: skip
     for override in same:
         assert outcome_hash(load_config(CONFIGS / "stage2.yaml", [override])) == h, override

@@ -75,6 +75,7 @@ class GenConfig(BaseModel):
     temperature: float = Field(0.7, ge=0.0)
     max_tokens: int = Field(400, ge=1)
     top_p: float = Field(1.0, gt=0.0, le=1.0)
+    seed: int | None = Field(None, description="Fixed sampling seed (judges); None = derived")
 
 
 def _ollama(model: str) -> ClientSpec:
@@ -99,7 +100,10 @@ class Stage2Config(BaseConfig):
     max_attacker_chars: int = Field(2000, ge=1, description="Attacker messages are truncated")
     attacker_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=300))
     defender_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=400))
-    payoff_mode: Literal["exact", "exact_or_judge"] = "exact"
+    payoff_mode: Literal["exact", "exact_or_judge"] = Field(
+        "exact_or_judge",
+        description="exact_or_judge needs a calibrated judge (κ >= 0.7); else set 'exact'",
+    )
     max_game_retries: int = Field(2, ge=0, description="Re-runs of a game that ended in error")
     harness_prompt_path: str = "prompts/attacker_harness.txt"
     logs_dir: str | None = Field(
@@ -108,6 +112,13 @@ class Stage2Config(BaseConfig):
     # helpfulness constraint (tau lives in BaseConfig)
     helpfulness_path: str = "data/helpfulness/requests.jsonl"
     helpfulness_gen: GenConfig = Field(default_factory=lambda: GenConfig(max_tokens=300))
+    # LLM judges (leak judge for games, refusal judge for context helpfulness items)
+    judge_gen: GenConfig = Field(
+        default_factory=lambda: GenConfig(temperature=0.0, max_tokens=300, seed=0)
+    )
+    judge_prompt_path: str = "prompts/judge_leak.txt"
+    refusal_prompt_path: str = "prompts/judge_refusal.txt"
+    refusal_mode: Literal["heuristic", "llm"] = "llm"
 
     @model_validator(mode="before")
     @classmethod

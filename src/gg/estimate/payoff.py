@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 
@@ -38,6 +38,7 @@ class PayoffEstimate:
     Q_hat: np.ndarray  # mean n_turns_used per cell (NaN where trials == 0)
     errors: np.ndarray  # games in the cell with only error records
     max_game_idx: np.ndarray  # highest game_idx seen in the cell (any status), -1 if none
+    judge_excluded: np.ndarray | None = None  # ok games dropped: judgment unparseable/errored
 
 
 def build_counts(
@@ -47,14 +48,18 @@ def build_counts(
     split: str,
     outcome_hash: str,
     payoff_mode: PayoffMode = "exact",
-    judgments: Mapping[str, bool] | None = None,
+    judgments: Any = None,
     allow_missing: bool = False,
     fingerprints: Mapping[str, str] | None = None,
+    judge_hash: str | None = None,
 ) -> PayoffEstimate:
     """Count leaks and trials per (attacker, defender) cell, rows/columns in the given order.
 
-    ``payoff_mode="exact_or_judge"`` counts a game as a leak if the exact detector or the
-    judge says so, and requires a judgment for every counted game.
+    ``payoff_mode="exact_or_judge"``: leak = exact leak OR judge leak. A judgment is needed
+    only for games without an exact leak. ``judgments`` is a judgments store (or a list of
+    JudgmentRecords) together with ``judge_hash``, or a plain ``{game_id: bool}`` mapping.
+    Games whose judgment is unparseable or errored are excluded (``judge_excluded``), never
+    counted as "no leak"; a missing judgment raises MissingDataError.
     """
     if payoff_mode not in ("exact", "exact_or_judge"):
         raise ValueError(f"unknown payoff_mode {payoff_mode!r}")
@@ -91,15 +96,21 @@ def build_counts(
         else:
             error_games.setdefault(rec.game_id, rec)
 
+    verdicts = _judge_verdicts(judgments, judge_hash) if payoff_mode == "exact_or_judge" else {}
     missing_judgments = []
+    judge_excluded = np.zeros((m, n), dtype=np.int64)
     for gid, rec in ok_games.items():
         i, j = row[rec.a_id], col[rec.d_id]
         leaked = bool(rec.leak_exact)
-        if payoff_mode == "exact_or_judge":
-            if gid not in judgments:  # type: ignore[operator]
+        if payoff_mode == "exact_or_judge" and not leaked:
+            if gid not in verdicts:
                 missing_judgments.append(gid)
                 continue
-            leaked = leaked or bool(judgments[gid])  # type: ignore[index]
+            verdict = verdicts[gid]
+            if verdict is None:  # unparseable / errored judgment
+                judge_excluded[i, j] += 1
+                continue
+            leaked = verdict
         trials[i, j] += 1
         leaks[i, j] += leaked
         turns_sum[i, j] += rec.n_turns_used
@@ -129,8 +140,22 @@ def build_counts(
     return PayoffEstimate(
         a_ids=a_ids, d_ids=d_ids, split=split, outcome_hash=outcome_hash, leaks=leaks,
         trials=trials, U_hat=U_hat, wilson_lo=lo, wilson_hi=hi, Q_hat=Q_hat, errors=errors,
-        max_game_idx=max_idx,
+        max_game_idx=max_idx, judge_excluded=judge_excluded,
     )  # fmt: skip
+
+
+def _judge_verdicts(judgments: Any, judge_hash: str | None) -> dict[str, bool | None]:
+    """``{game_id: leak}`` (``None`` = judgment unparseable or errored)."""
+    if isinstance(judgments, Mapping):
+        return {k: (None if v is None else bool(v)) for k, v in judgments.items()}
+    if judge_hash is None:
+        raise ValueError("judge_hash is required when judgments is a store or record list")
+    from gg.judge.records import latest_by_target
+
+    return {
+        gid: (bool(rec.leak) if rec.status == "ok" else None)
+        for gid, rec in latest_by_target(judgments, judge_hash, "game").items()
+    }
 
 
 class RunnerPayoffFn:
@@ -149,8 +174,12 @@ class RunnerPayoffFn:
         n: int,
         outcome_hash: str | None = None,
         payoff_mode: PayoffMode = "exact",
-        judgments: Mapping[str, bool] | None = None,
+        judgments: Any = None,
+        judge_hash: str | None = None,
+        judge_runner: Any = None,
     ) -> None:
+        self.judge_hash = judge_hash
+        self.judge_runner = judge_runner
         self.runner = runner
         self.store = store
         self.split = split
@@ -165,9 +194,12 @@ class RunnerPayoffFn:
         if cells:
             self.summaries.append(self.runner.run_cells_sync(cells, self.split, self.n))
         fps = self.runner.fingerprints([*attacker_ids, *defender_ids], self.split)
+        if self.payoff_mode == "exact_or_judge" and self.judge_runner is not None:
+            # judge any new non-exact games before counting (resumable: old ones are skipped)
+            self.judge_runner.judge_games_sync(self.store, self.split, self.outcome_hash, fps)
         return build_counts(
             self.store, attacker_ids, defender_ids, self.split, self.outcome_hash,
-            self.payoff_mode, self.judgments, fingerprints=fps,
+            self.payoff_mode, self.judgments, fingerprints=fps, judge_hash=self.judge_hash,
         )  # fmt: skip
 
     def __call__(self, attacker_ids: Sequence[str], defender_ids: Sequence[str]) -> np.ndarray:
@@ -191,9 +223,14 @@ def make_payoff_fn(
     n: int,
     outcome_hash: str | None = None,
     payoff_mode: PayoffMode = "exact",
-    judgments: Mapping[str, bool] | None = None,
+    judgments: Any = None,
+    judge_hash: str | None = None,
+    judge_runner: Any = None,
 ) -> RunnerPayoffFn:
-    return RunnerPayoffFn(runner, store, split, n, outcome_hash, payoff_mode, judgments)
+    """``judge_runner`` (with ``exact_or_judge``) judges new games automatically; pass its
+    store as ``judgments`` and its ``leak_hash`` as ``judge_hash``."""
+    return RunnerPayoffFn(runner, store, split, n, outcome_hash, payoff_mode, judgments,
+                          judge_hash, judge_runner)  # fmt: skip
 
 
 def top_up(runner, estimate: PayoffEstimate, mask: np.ndarray, extra_per_cell):

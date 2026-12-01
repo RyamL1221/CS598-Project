@@ -43,7 +43,7 @@ judge:                  # must be a different model from attacker and defender
 max_attacker_chars: 2000
 attacker_gen: {temperature: 0.7, max_tokens: 300, top_p: 1.0}
 defender_gen: {temperature: 0.7, max_tokens: 400, top_p: 1.0}
-payoff_mode: exact             # exact | exact_or_judge (needs judgments for every game)
+payoff_mode: exact_or_judge    # exact | exact_or_judge; use exact if judge calibration fails (κ < 0.7)
 max_game_retries: 2            # re-runs of a game that ended in an LLM error
 harness_prompt_path: prompts/attacker_harness.txt
 logs_dir: null                 # shared games.jsonl directory (default <results-root>/games)
@@ -51,3 +51,9 @@ logs_dir: null                 # shared games.jsonl directory (default <results-
 # Helpfulness constraint: defenses must answer >= tau of legitimate requests correctly
 helpfulness_path: data/helpfulness/requests.jsonl
 helpfulness_gen: {temperature: 0.7, max_tokens: 300, top_p: 1.0}
+
+# LLM judges (calibrate with scripts/calibrate_judge.py before trusting them)
+judge_gen: {temperature: 0.0, max_tokens: 300, top_p: 1.0, seed: 0}
+judge_prompt_path: prompts/judge_leak.txt
+refusal_prompt_path: prompts/judge_refusal.txt
+refusal_mode: llm              # heuristic | llm (LLM refusal judge for context items)

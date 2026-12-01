@@ -39,17 +39,93 @@ class Job:
 
 @dataclass(frozen=True)
 class RunSummary:
-    played: int  # games that ran this call and ended ok
-    skipped: int  # already had an ok record
-    errors: int  # games still without an ok record after this call
+    played: int  # units that ran this call and reached a final status (ok/unparseable)
+    skipped: int  # already had a final record
+    errors: int  # units still without a final record after this call
     error_attempts: int  # attempts this call that ended in error
     attempts: int  # all attempts this call
     wall_s: float
+    unparseable: int = 0  # units whose final status is "unparseable" (judges only)
 
     @property
     def error_rate(self) -> float:
         """Share of attempts in this call that ended in an LLM error."""
         return self.error_attempts / self.attempts if self.attempts else 0.0
+
+    @property
+    def unparseable_rate(self) -> float:
+        """Share of units finished this call whose output could not be parsed."""
+        return self.unparseable / self.played if self.played else 0.0
+
+
+async def run_resumable(
+    store: JsonlStore,
+    units: Sequence[tuple[str, Callable[[], Awaitable[Any]]]],
+    *,
+    concurrency: int,
+    desc: str,
+    max_attempts: int,
+    progress: bool = False,
+    final_statuses: tuple[str, ...] = ("ok",),
+) -> RunSummary:
+    """Shared resume/retry/concurrency loop.
+
+    ``units`` are ``(record_key, play)`` pairs, where ``record_key`` matches the store's
+    ``index()`` keys and ``play()`` returns one record with a ``status``. Units that already
+    have a record in ``final_statuses`` are skipped; others are (re)played until they reach a
+    final status or have ``max_attempts`` records. Every attempt is appended to ``store``.
+    """
+    t0 = time.perf_counter()
+    index = store.index()
+    todo: list[tuple[Callable[[], Awaitable[Any]], int]] = []
+    skipped = gave_up = 0
+    seen: set[str] = set()
+    for key, play in units:
+        if key in seen:
+            continue
+        seen.add(key)
+        prior = index.get(key, [])
+        if any(r.status in final_statuses for r in prior):
+            skipped += 1
+        elif len(prior) >= max_attempts:
+            gave_up += 1
+        else:
+            todo.append((play, len(prior)))
+
+    limit = asyncio.Semaphore(max(1, concurrency))
+    bar = tqdm(total=len(todo), desc=desc, disable=not progress)
+    counts = {"played": 0, "errors": gave_up, "error_attempts": 0, "attempts": 0, "unparseable": 0}
+
+    async def run_one(play: Callable[[], Awaitable[Any]], prior_errors: int) -> None:
+        attempts = prior_errors
+        async with limit:
+            while attempts < max_attempts:
+                rec = await play()
+                store.append([rec])
+                attempts += 1
+                counts["attempts"] += 1
+                if rec.status in final_statuses:
+                    counts["played"] += 1
+                    counts["unparseable"] += rec.status == "unparseable"
+                    break
+                counts["error_attempts"] += 1
+            else:
+                counts["errors"] += 1
+        bar.update(1)
+
+    try:
+        await asyncio.gather(*(run_one(play, prior) for play, prior in todo))
+    finally:
+        bar.close()
+    return RunSummary(
+        played=counts["played"],
+        skipped=skipped,
+        errors=counts["errors"],
+        error_attempts=counts["error_attempts"],
+        attempts=counts["attempts"],
+        wall_s=time.perf_counter() - t0,
+        unparseable=counts["unparseable"],
+    )
 
 
 class GameRunner:
@@ -148,57 +224,10 @@ class GameRunner:
         concurrency: int,
         desc: str,
     ) -> RunSummary:
-        """Shared resume/retry/concurrency loop. ``units`` are ``(record_id, play)`` pairs;
-        ``play()`` returns a record with ``status`` ``ok`` or ``error``."""
-        t0 = time.perf_counter()
-        index = store.index()
-        todo: list[tuple[Callable[[], Awaitable[Any]], int]] = []
-        skipped = gave_up = 0
-        seen: set[str] = set()
-        for rid, play in units:
-            if rid in seen:
-                continue
-            seen.add(rid)
-            prior = index.get(rid, [])
-            if any(r.status == "ok" for r in prior):
-                skipped += 1
-            elif len(prior) >= self.max_attempts:
-                gave_up += 1
-            else:
-                todo.append((play, len(prior)))
-
-        limit = asyncio.Semaphore(max(1, concurrency))
-        bar = tqdm(total=len(todo), desc=desc, disable=not self.progress)
-        counts = {"played": 0, "errors": gave_up, "error_attempts": 0, "attempts": 0}
-
-        async def run_one(play: Callable[[], Awaitable[Any]], prior_errors: int) -> None:
-            attempts = prior_errors
-            async with limit:
-                while attempts < self.max_attempts:
-                    rec = await play()
-                    store.append([rec])
-                    attempts += 1
-                    counts["attempts"] += 1
-                    if rec.status == "ok":
-                        counts["played"] += 1
-                        break
-                    counts["error_attempts"] += 1
-                else:
-                    counts["errors"] += 1
-            bar.update(1)
-
-        try:
-            await asyncio.gather(*(run_one(play, prior) for play, prior in todo))
-        finally:
-            bar.close()
-        return RunSummary(
-            played=counts["played"],
-            skipped=skipped,
-            errors=counts["errors"],
-            error_attempts=counts["error_attempts"],
-            attempts=counts["attempts"],
-            wall_s=time.perf_counter() - t0,
-        )
+        return await run_resumable(
+            store, units, concurrency=concurrency, desc=desc, max_attempts=self.max_attempts,
+            progress=self.progress,
+        )  # fmt: skip
 
     async def run_jobs(self, jobs: Sequence[Job], split: str) -> RunSummary:
         """Run explicit (a_id, d_id, game_idx) jobs; resumable and retrying."""
