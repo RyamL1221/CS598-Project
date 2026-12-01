@@ -29,7 +29,9 @@ train = [
     "bitsandbytes",
 ]
 serve = [
-    "vllm; sys_platform == 'linux'",  # iLab only; never installed on the Mac
+    # iLab only; never installed on the Mac. Exact pin: supports Llama 3.1, Qwen2.5, Gemma 2
+    # and LoRA serving; it pins torch itself (setup_env.sh installs it first).
+    "vllm==0.34.0; sys_platform == 'linux'",
 ]
 dev = [
     "pytest",
@@ -45,6 +47,7 @@ testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-q"
 markers = [
+    "gpu: needs torch + CUDA (skipped otherwise; run on iLab via check_gpu.sbatch)",
     "slow: long-running statistical checks (deselected by `make test`; run with `make test-all`)",
 ]
 

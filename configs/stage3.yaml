@@ -32,4 +32,11 @@ n_attacker_episodes: 2000
 n_defender_episodes: 2000
 n_alternations: 3
 rollout_backend: vllm    # vllm (server with LoRA modules) or hf (in-process)
+attacker_server_url: null   # vLLM endpoints; ilab/jobs/stage3*.sbatch fill these in via --set
+defender_server_url: null
+judge:
+  backend: openai
+  model: "google/gemma-2-9b-it"
+  base_url: null           # filled in by the job script
+warm_start: false        # --warm-start: resume from the latest saved adapters
 tiny: false             # true = smoke test: tiny_base_model for both roles, 50 episodes each

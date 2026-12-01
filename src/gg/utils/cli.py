@@ -32,6 +32,11 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
             action="store_true",
             help="Smoke test: ~0.5B model for both roles and 50 episodes (same as --set tiny=true)",
         )
+        p.add_argument(
+            "--warm-start",
+            action="store_true",
+            help="Resume from the latest saved adapters (same as --set warm_start=true)",
+        )
     if stage == "stage1":
         p.add_argument(
             "--quick",
@@ -50,6 +55,8 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
         overrides.append(f"seed={args.seed}")
     if getattr(args, "tiny", False):
         overrides.append("tiny=true")
+    if getattr(args, "warm_start", False):
+        overrides.append("warm_start=true")
     if getattr(args, "quick", False):
         overrides.append("quick=true")
     cfg = load_config(args.config, overrides)

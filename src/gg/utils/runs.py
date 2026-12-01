@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import platform
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -55,6 +57,36 @@ def _git_commit() -> str:
     return f"{out}-dirty" if dirty else out
 
 
+_SLURM_VARS = (
+    "SLURM_JOB_ID",
+    "SLURM_JOB_NAME",
+    "SLURM_JOB_NODELIST",
+    "SLURM_ARRAY_JOB_ID",
+    "SLURM_ARRAY_TASK_ID",
+    "CUDA_VISIBLE_DEVICES",
+)
+
+
+def _slurm_report() -> list[str]:
+    """Job and GPU details when running under Slurm (empty list otherwise)."""
+    if not os.environ.get("SLURM_JOB_ID"):
+        return []
+    lines = ["", "slurm:"]
+    lines += [f"  {var}={os.environ.get(var, '')}" for var in _SLURM_VARS]
+    if shutil.which("nvidia-smi"):
+        try:
+            out = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv"],
+                capture_output=True, text=True, timeout=30,
+            ).stdout.strip()  # fmt: skip
+        except (OSError, subprocess.SubprocessError) as exc:
+            out = f"nvidia-smi failed: {exc!r}"
+        lines += ["", "nvidia-smi:"] + [f"  {line}" for line in out.splitlines()]
+    else:
+        lines += ["", "nvidia-smi: not available"]
+    return lines
+
+
 def _env_report() -> str:
     lines = [
         f"python: {sys.version.split()[0]}",
@@ -68,6 +100,7 @@ def _env_report() -> str:
             lines.append(f"  {name}=={metadata.version(name)}")
         except metadata.PackageNotFoundError:
             lines.append(f"  {name}: not installed")
+    lines += _slurm_report()
     return "\n".join(lines) + "\n"
 
 

@@ -34,3 +34,20 @@ def _generate_random_games(
 def random_games() -> list[tuple[int, np.ndarray, np.ndarray | None]]:
     """200 seeded random games (see ``_generate_random_games``)."""
     return _generate_random_games()
+
+
+def _cuda_available() -> bool:
+    try:
+        import torch
+    except ImportError:
+        return False
+    return bool(torch.cuda.is_available())
+
+
+def pytest_collection_modifyitems(config, items):
+    """Skip ``@pytest.mark.gpu`` tests unless torch + CUDA are available."""
+    gpu_items = [item for item in items if item.get_closest_marker("gpu")]
+    if gpu_items and not _cuda_available():
+        skip = pytest.mark.skip(reason="needs torch + CUDA")
+        for item in gpu_items:
+            item.add_marker(skip)

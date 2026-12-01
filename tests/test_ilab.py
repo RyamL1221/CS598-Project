@@ -1,0 +1,353 @@
+"""iLab scripts, checked on the Mac: syntax, structure, and dry runs (no Slurm, no GPU)."""
+
+import os
+import re
+import shlex
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+
+from gg.config import load_config
+
+ROOT = Path(__file__).resolve().parents[1]
+ILAB = ROOT / "ilab"
+SHELL_FILES = sorted([*ILAB.glob("*.sh"), *(ILAB / "jobs").glob("*.sbatch")])
+SBATCH_FILES = sorted((ILAB / "jobs").glob("*.sbatch"))
+JOB_GPUS = {"check_gpu": 1, "stage2": 2, "stage2_sweep": 2, "stage3_tiny": 1, "stage3": 3}
+
+
+def run(cmd, tmp_path, extra_env=None, **kw):
+    env = {
+        "PATH": os.environ["PATH"],
+        "HOME": str(tmp_path),
+        "GG_SCRATCH": str(tmp_path / "scratch"),
+        "GG_ROOT": str(ROOT),
+        "GG_DRY_RUN": "1",
+    }
+    (tmp_path / "scratch").mkdir(exist_ok=True)
+    env.update(extra_env or {})
+    return subprocess.run(cmd, cwd=ROOT, env=env, capture_output=True, text=True, timeout=60, **kw)
+
+
+# -- syntax and structure ---------------------------------------------------------------
+
+
+def test_expected_files_exist():
+    names = {p.name for p in SHELL_FILES}
+    for f in ("env.sh", "setup_env.sh", "download_models.sh", "serve.sh", "submit.sh",
+              "pull_results.sh"):  # fmt: skip
+        assert f in names
+    assert {p.stem for p in SBATCH_FILES} == set(JOB_GPUS)
+    assert (ILAB / "README.md").is_file() and (ILAB / "models.txt").is_file()
+
+
+@pytest.mark.parametrize("path", SHELL_FILES, ids=lambda p: p.name)
+def test_bash_syntax(path):
+    subprocess.run(["bash", "-n", str(path)], check=True)
+
+
+@pytest.mark.skipif(shutil.which("shellcheck") is None, reason="shellcheck not installed")
+@pytest.mark.parametrize("path", SHELL_FILES, ids=lambda p: p.name)
+def test_shellcheck(path):
+    subprocess.run(["shellcheck", "-x", "-s", "bash", "-S", "warning", str(path)], check=True)
+
+
+@pytest.mark.parametrize("path", SBATCH_FILES, ids=lambda p: p.name)
+def test_sbatch_structure(path):
+    lines = path.read_text().splitlines()
+    assert lines[0] == "#!/bin/bash -l"
+    # SBATCH lines come directly after the shebang, before any command
+    i = 1
+    while lines[i].startswith("#SBATCH"):
+        i += 1
+    assert i > 1, "no #SBATCH lines after the shebang"
+    assert not any(line.startswith("#SBATCH") for line in lines[i:]), "stray #SBATCH line"
+    sbatch = "\n".join(lines[1:i])
+    assert "--time=" in sbatch and "-G" not in sbatch and "--gres" not in sbatch  # submit.sh adds
+    body = "\n".join(lines[i:])
+    assert "set -euo pipefail" in body
+    assert re.search(r"source .*ilab/env\.sh", body)
+    assert "trap stop_all_vllm EXIT" in body
+
+
+def test_executable_bits():
+    for f in ("setup_env.sh", "download_models.sh", "submit.sh", "pull_results.sh"):
+        assert os.access(ILAB / f, os.X_OK), f
+
+
+# -- env.sh -----------------------------------------------------------------------------
+
+
+def test_env_requires_scratch(tmp_path):
+    res = run(["bash", "-c", "set -e; source ilab/env.sh; echo SHOULD_NOT_PRINT"], tmp_path,
+              {"GG_SCRATCH": ""})  # fmt: skip
+    assert res.returncode != 0 and "SHOULD_NOT_PRINT" not in res.stdout
+    assert "GG_SCRATCH is not set" in res.stderr
+    res = run(["bash", "-c", "set -e; source ilab/env.sh"], tmp_path,
+              {"GG_SCRATCH": str(tmp_path / "missing")})  # fmt: skip
+    assert res.returncode != 0 and "not a writable directory" in res.stderr
+
+
+def test_env_exports(tmp_path):
+    names = [
+        "GG_ROOT",
+        "VENV",
+        "HF_HOME",
+        "XDG_CACHE_HOME",
+        "PIP_CACHE_DIR",
+        "TRITON_CACHE_DIR",
+        "VLLM_CACHE_ROOT",
+        "TMPDIR",
+        "GG_RESULTS_ROOT",
+        "GG_LOG_DIR",
+        "PYTHONUNBUFFERED",
+    ]
+    script = "source ilab/env.sh; " + "; ".join(f'echo "{n}=${{{n}:-}}"' for n in names)
+    script += '; echo "HF_HUB_OFFLINE=${HF_HUB_OFFLINE:-}"'
+    scratch = str(tmp_path / "scratch")
+    stdout = run(["bash", "-c", script], tmp_path).stdout
+    out = dict(line.split("=", 1) for line in stdout.splitlines())
+    assert out["GG_ROOT"] == str(ROOT)
+    assert out["VENV"] == f"{scratch}/venv" and out["HF_HOME"] == f"{scratch}/hf"
+    assert out["GG_RESULTS_ROOT"] == f"{scratch}/results" and out["GG_LOG_DIR"] == f"{scratch}/logs"
+    for n in ("XDG_CACHE_HOME", "PIP_CACHE_DIR", "TRITON_CACHE_DIR", "VLLM_CACHE_ROOT", "TMPDIR"):
+        assert out[n].startswith(scratch), n
+    assert out["PYTHONUNBUFFERED"] == "1" and out["HF_HUB_OFFLINE"] == ""
+    in_job = run(["bash", "-c", script], tmp_path, {"SLURM_JOB_ID": "42"}).stdout
+    assert "HF_HUB_OFFLINE=1" in in_job
+
+
+# -- dry runs ---------------------------------------------------------------------------
+
+
+def _vllm_lines(stdout):
+    return [line for line in stdout.splitlines() if " vllm serve " in line]
+
+
+def test_start_vllm_dry_run(tmp_path):
+    script = ("source ilab/env.sh; source ilab/serve.sh; "
+              "start_vllm judge google/gemma-2-9b-it 1 0.85; echo URL=$GG_URL_judge")  # fmt: skip
+    res = run(["bash", "-c", script], tmp_path)
+    assert res.returncode == 0, res.stderr
+    (line,) = _vllm_lines(res.stdout)
+    assert "google/gemma-2-9b-it" in line and "--host 127.0.0.1" in line
+    assert re.search(r"--port \d+", line) and "--gpu-memory-utilization 0.85" in line
+    assert "--dtype bfloat16" in line and line.startswith("+ CUDA_VISIBLE_DEVICES=1 ")
+    assert re.search(r"URL=http://127\.0\.0\.1:\d+", res.stdout)
+
+
+def test_gpu_index_maps_through_job_allocation(tmp_path):
+    script = "source ilab/env.sh; source ilab/serve.sh; map_gpus 0; map_gpus 1; map_gpus 0,1"
+    res = run(["bash", "-c", script], tmp_path, {"CUDA_VISIBLE_DEVICES": "5,7"})
+    assert res.stdout.split() == ["5", "7", "5,7"]
+
+
+def _job_dry_run(job, tmp_path, extra_env=None, args=()):
+    res = run(["bash", str(ILAB / "jobs" / f"{job}.sbatch"), *args], tmp_path, extra_env)
+    assert res.returncode == 0, res.stderr
+    return res.stdout
+
+
+def test_stage2_job_layout(tmp_path):
+    out = _job_dry_run("stage2", tmp_path, args=["--set", "n_selection=2"])
+    lines = _vllm_lines(out)
+    assert len(lines) == 3
+    att, dfn, judge = lines
+    assert "Llama-3.1-8B-Instruct" in att and "CUDA_VISIBLE_DEVICES=0 " in att and "0.45" in att
+    assert "Qwen2.5-7B-Instruct" in dfn and "CUDA_VISIBLE_DEVICES=0 " in dfn and "0.45" in dfn
+    assert "gemma-2-9b-it" in judge and "CUDA_VISIBLE_DEVICES=1 " in judge and "0.85" in judge
+    ports = [re.search(r"--port (\d+)", line).group(1) for line in lines]
+    (py,) = [line for line in out.splitlines() if "run_stage2.py" in line]
+    assert "configs/stage2_ilab.yaml" in py and "--results-root" in py
+    assert f"attacker.base_url=http://127.0.0.1:{ports[0]}" in py
+    assert f"defender.base_url=http://127.0.0.1:{ports[1]}" in py
+    assert f"judge.base_url=http://127.0.0.1:{ports[2]}" in py
+    assert f"oracle.base_url=http://127.0.0.1:{ports[0]}" in py
+    assert py.rstrip().endswith("--set n_selection=2")
+
+
+def test_stage2_sweep_job_picks_value(tmp_path):
+    env = {"SWEEP_KEY": "tau", "SWEEP_VALUES": "0.6 0.7 0.8", "SLURM_ARRAY_TASK_ID": "2"}
+    out = _job_dry_run("stage2_sweep", tmp_path, env)
+    assert "--set tau=0.8" in out and len(_vllm_lines(out)) == 3
+
+
+def test_stage3_job_layout(tmp_path):
+    out = _job_dry_run("stage3", tmp_path, {"WARM_START": "1"})
+    att, dfn, judge = _vllm_lines(out)
+    assert "Llama-3.1-8B-Instruct" in att and "--enable-lora" in att and "--max-lora-rank 16" in att
+    assert "CUDA_VISIBLE_DEVICES=0 " in att and "CUDA_VISIBLE_DEVICES=0 " in dfn
+    assert "--enable-lora" in dfn
+    assert "CUDA_VISIBLE_DEVICES=1 " in judge and "--enable-lora" not in judge
+    (py,) = [line for line in out.splitlines() if "run_stage3.py" in line]
+    assert "--warm-start" in py and "judge.base_url=http://127.0.0.1:" in py
+    assert (
+        "--warm-start"
+        not in [
+            line
+            for line in _job_dry_run("stage3", tmp_path).splitlines()
+            if "run_stage3.py" in line
+        ][0]
+    )
+
+
+def test_stage3_job_train_gpu_is_third_allocated(tmp_path):
+    script = (
+        "set -e; export CUDA_VISIBLE_DEVICES=3,4,6; "
+        f"source {shlex.quote(str(ILAB))}/jobs/stage3.sbatch >/dev/null; echo TRAIN=$GG_TRAIN_GPU"
+    )
+    res = run(["bash", "-c", script], tmp_path)
+    assert "TRAIN=6" in res.stdout, res.stderr
+
+
+def test_stage3_tiny_and_check_gpu_jobs(tmp_path):
+    out = _job_dry_run("stage3_tiny", tmp_path)
+    (line,) = _vllm_lines(out)
+    assert "Qwen2.5-0.5B-Instruct" in line and "--enable-lora" in line
+    (py,) = [x for x in out.splitlines() if "run_stage3.py" in x]
+    assert "--tiny" in py and "judge.backend=fake" in py
+    out = _job_dry_run("check_gpu", tmp_path)
+    assert len(_vllm_lines(out)) == 1 and "llm_smoke.py" in out and "-m gpu -k hf" in out
+    assert "nvidia-smi" in out
+
+
+@pytest.mark.parametrize(("job", "n"), sorted(JOB_GPUS.items()))
+def test_submit_dry_run(job, n, tmp_path):
+    env = {"SWEEP_KEY": "tau", "SWEEP_VALUES": "0.6 0.7 0.8"} if job == "stage2_sweep" else {}
+    res = run(["bash", str(ILAB / "submit.sh"), job, "--set", "seed=1"], tmp_path, env)
+    assert res.returncode == 0, res.stderr
+    line = res.stdout.strip().splitlines()[-1]
+    assert line.startswith(f"+ sbatch -G a6000:{n} ")
+    logs = str(tmp_path / "scratch" / "logs")
+    pattern = "%x_%A_%a" if job == "stage2_sweep" else "%x_%j"
+    assert f"--output={logs}/{pattern}.out" in line and f"--error={logs}/{pattern}.err" in line
+    assert (" --array=0-2 " in line) == (job == "stage2_sweep")
+    assert line.endswith(f"jobs/{job}.sbatch --set seed=1")
+    assert "--mail-user" not in line
+
+
+def test_submit_options_and_errors(tmp_path):
+    res = run(["bash", str(ILAB / "submit.sh"), "stage3"], tmp_path,
+              {"GG_GPU_TYPE": "a100", "GG_MAIL": "me@example.edu"})  # fmt: skip
+    tokens = shlex.split(res.stdout.strip().lstrip("+"))
+    assert tokens[:3] == ["sbatch", "-G", "a100:3"]
+    assert "--mail-type=END,FAIL" in tokens and "--mail-user=me@example.edu" in tokens
+    res = run(["bash", str(ILAB / "submit.sh"), "--help"], tmp_path)
+    assert 'sinfo -o "%25N %50f"' in res.stdout
+    res = run(["bash", str(ILAB / "submit.sh"), "nope"], tmp_path)
+    assert res.returncode != 0 and "unknown job" in res.stderr
+    res = run(["bash", str(ILAB / "submit.sh"), "stage2_sweep"], tmp_path)
+    assert res.returncode != 0 and "SWEEP_KEY" in res.stderr
+
+
+def test_setup_and_download_dry_runs(tmp_path):
+    res = run(["bash", str(ILAB / "setup_env.sh")], tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert "install vllm==" in res.stdout and "install -e" in res.stdout
+    res = run(["bash", str(ILAB / "download_models.sh")], tmp_path)
+    assert res.returncode == 0, res.stderr
+    for model in _models_txt():
+        assert f"download {model} --exclude original/" in res.stdout
+
+
+def test_pull_results_dry_run(tmp_path):
+    env = {"ILAB_USER": "abc123", "REMOTE_RESULTS": "/scratch/gg/results/"}
+    out = run(["bash", str(ILAB / "pull_results.sh"), "--dry-run"], tmp_path, env).stdout
+    assert (
+        out.startswith("+ rsync -avz") and "abc123@ilab1.cs.rutgers.edu:/scratch/gg/results/" in out
+    )
+    assert "--exclude \\*.safetensors" in out
+    out = run(["bash", str(ILAB / "pull_results.sh"), "--dry-run", "--with-adapters"], tmp_path,
+              env).stdout  # fmt: skip
+    assert "--exclude" not in out
+    res = run(["bash", str(ILAB / "pull_results.sh"), "--dry-run"], tmp_path)
+    assert res.returncode != 0 and "ILAB_USER" in res.stderr
+
+
+# -- consistency with configs -----------------------------------------------------------
+
+
+def _models_txt():
+    lines = (ILAB / "models.txt").read_text().splitlines()
+    return [x.strip() for x in lines if x.strip() and not x.startswith("#")]
+
+
+def _hf_models_in(node):
+    if isinstance(node, dict):
+        for v in node.values():
+            yield from _hf_models_in(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _hf_models_in(v)
+    elif (
+        isinstance(node, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", node) and "configs/" not in node
+    ):
+        yield node
+
+
+def test_models_txt_covers_configs():
+    listed = set(_models_txt())
+    used = set()
+    for name in ("stage2_ilab.yaml", "stage3.yaml"):
+        used |= set(_hf_models_in(yaml.safe_load((ROOT / "configs" / name).read_text())))
+    assert {"meta-llama/Llama-3.1-8B-Instruct", "google/gemma-2-9b-it"} <= used
+    assert used <= listed, used - listed
+    for model in ("Qwen/Qwen2.5-0.5B-Instruct",):  # used by the jobs directly
+        assert model in listed
+
+
+def test_job_models_are_listed():
+    listed = set(_models_txt())
+    for path in SBATCH_FILES:
+        for model in re.findall(r"start_vllm \w+ (\S+/\S+)", path.read_text()):
+            assert model in listed, (path.name, model)
+
+
+def test_stage2_ilab_with_urls_validates():
+    sets = [f"{role}.base_url=http://127.0.0.1:{8000 + i}"
+            for i, role in enumerate(("attacker", "defender", "judge", "oracle"))]  # fmt: skip
+    cfg = load_config(ROOT / "configs" / "stage2_ilab.yaml", sets)
+    assert cfg.attacker.base_url == "http://127.0.0.1:8000"
+    assert cfg.oracle.base_url == "http://127.0.0.1:8003" and cfg.oracle.backend == "openai"
+
+
+def test_stage3_job_overrides_validate():
+    cfg = load_config(ROOT / "configs" / "stage3.yaml", [
+        "attacker_server_url=http://127.0.0.1:8000", "defender_server_url=http://127.0.0.1:8001",
+        "judge.base_url=http://127.0.0.1:8002", "warm_start=true",
+    ])  # fmt: skip
+    assert cfg.warm_start and cfg.judge.base_url.endswith(":8002")
+    tiny = load_config(ROOT / "configs" / "stage3.yaml",
+                       ["tiny=true", "judge.backend=fake", "judge.model=fake-judge"])  # fmt: skip
+    assert tiny.judge.backend == "fake"
+
+
+# -- runs.py records Slurm info ----------------------------------------------------------
+
+
+def test_env_txt_records_slurm(monkeypatch, tmp_path):
+    from gg.config import Stage1Config
+    from gg.utils.runs import new_run_dir
+
+    monkeypatch.setenv("SLURM_JOB_ID", "12345")
+    monkeypatch.setenv("SLURM_JOB_NODELIST", "ilab3")
+    monkeypatch.setenv("SLURM_ARRAY_TASK_ID", "2")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,1")
+    text = (new_run_dir("stage1", Stage1Config(), root=tmp_path) / "env.txt").read_text()
+    for expected in ("SLURM_JOB_ID=12345", "SLURM_JOB_NODELIST=ilab3", "SLURM_ARRAY_TASK_ID=2",
+                     "CUDA_VISIBLE_DEVICES=0,1", "nvidia-smi"):  # fmt: skip
+        assert expected in text
+    monkeypatch.delenv("SLURM_JOB_ID")
+    text = (new_run_dir("stage1", Stage1Config(), root=tmp_path) / "env.txt").read_text()
+    assert "slurm:" not in text
+
+
+def test_run_stage3_accepts_warm_start(tmp_path):
+    from gg.utils.cli import setup_run
+
+    base = ["--config", str(ROOT / "configs" / "stage3.yaml"), "--results-root", str(tmp_path)]
+    cfg, _, _ = setup_run("stage3", [*base, "--warm-start"])
+    assert cfg.warm_start is True

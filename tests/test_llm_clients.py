@@ -507,15 +507,7 @@ def test_message_and_params_validation():
 # -- HF (GPU only) ----------------------------------------------------------------------
 
 
-def _cuda_available() -> bool:
-    try:
-        import torch
-    except ImportError:
-        return False
-    return torch.cuda.is_available()
-
-
-@pytest.mark.skipif(not _cuda_available(), reason="needs torch + CUDA")
+@pytest.mark.gpu
 def test_hf_client_tiny_model_generates():
     client = HFChatClient("Qwen/Qwen2.5-0.5B-Instruct", dtype="bfloat16")
     res = client.chat(MSGS, GenParams(temperature=0.0, max_tokens=8, seed=0))

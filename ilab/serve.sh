@@ -1,0 +1,111 @@
+#!/bin/bash
+# vLLM server helpers for Slurm jobs. Source after env.sh:
+#
+#   source ilab/env.sh; source ilab/serve.sh
+#   trap stop_all_vllm EXIT
+#   start_vllm attacker meta-llama/Llama-3.1-8B-Instruct 0 0.45
+#   echo "$GG_URL_attacker"          # http://127.0.0.1:<free port>
+#
+# GPU_IDS are indices *within the job's allocation* (0 = first GPU Slurm gave us); they are
+# mapped through the job's CUDA_VISIBLE_DEVICES. Ports are picked dynamically (nodes are
+# shared) and servers bind to 127.0.0.1 only.
+#
+# NOTE (Gemma 2): its attention uses logit soft-capping. Older vLLM releases needed
+# VLLM_ATTENTION_BACKEND=FLASHINFER for it; recent ones handle it with the default backend.
+# The R2 check_gpu job confirms this; if Gemma fails to load or gives garbage, start the
+# judge with:  VLLM_ATTENTION_BACKEND=FLASHINFER start_vllm judge google/gemma-2-9b-it 1 0.85
+
+GG_VLLM_PIDS="${GG_VLLM_PIDS:-}"
+GG_VLLM_HEALTH_TIMEOUT_S="${GG_VLLM_HEALTH_TIMEOUT_S:-900}"
+RUN_LOG_DIR="${RUN_LOG_DIR:-$GG_LOG_DIR/${SLURM_JOB_ID:-local}}"
+
+free_port() {
+    python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+}
+
+# map_gpus "0,1" -> physical ids from the job's CUDA_VISIBLE_DEVICES (identity if unset)
+map_gpus() {
+    local want="$1" visible="${CUDA_VISIBLE_DEVICES:-}" out="" idx
+    if [ -z "$visible" ] || [ "$visible" = "NoDevFiles" ]; then
+        echo "$want"
+        return
+    fi
+    local IFS=,
+    # shellcheck disable=SC2206
+    local vis=($visible)
+    for idx in $want; do
+        if [ "$idx" -ge "${#vis[@]}" ]; then
+            echo "map_gpus: index $idx but the job only has GPUs '$visible'" >&2
+            return 1
+        fi
+        out="${out:+$out,}${vis[$idx]}"
+    done
+    echo "$out"
+}
+
+# start_vllm NAME MODEL GPU_IDS MEM_UTIL [extra vllm args...]
+start_vllm() {
+    if [ "$#" -lt 4 ]; then
+        echo "usage: start_vllm NAME MODEL GPU_IDS MEM_UTIL [extra args...]" >&2
+        return 2
+    fi
+    local name="$1" model="$2" gpus="$3" util="$4"
+    shift 4
+    local port physical url log
+    port="$(free_port)"
+    physical="$(map_gpus "$gpus")"
+    url="http://127.0.0.1:$port"
+    mkdir -p "$RUN_LOG_DIR"
+    log="$RUN_LOG_DIR/vllm_${name}.log"
+    local tp=1
+    case "$gpus" in *,*) tp="$(echo "$gpus" | tr ',' '\n' | wc -l | tr -d ' ')" ;; esac
+
+    local cmd=(vllm serve "$model" --host 127.0.0.1 --port "$port" --dtype bfloat16
+        --gpu-memory-utilization "$util" --max-model-len 4096
+        --tensor-parallel-size "$tp" "$@")
+    export "GG_URL_${name}=$url"
+
+    if [ "$GG_DRY_RUN" = "1" ]; then
+        printf '+ CUDA_VISIBLE_DEVICES=%s' "$physical"
+        printf ' %q' "${cmd[@]}"
+        printf ' > %q 2>&1 &\n' "$log"
+        echo "+ wait for $url/health (up to ${GG_VLLM_HEALTH_TIMEOUT_S}s); GG_URL_${name}=$url"
+        return 0
+    fi
+
+    echo "[serve] starting $name: $model on GPU(s) $physical (util $util) at $url; log $log"
+    CUDA_VISIBLE_DEVICES="$physical" "${cmd[@]}" >"$log" 2>&1 &
+    local pid=$!
+    GG_VLLM_PIDS="$GG_VLLM_PIDS $pid"
+    export "GG_PID_${name}=$pid"
+
+    local waited=0
+    until curl -sf "$url/health" >/dev/null 2>&1; do
+        if ! kill -0 "$pid" 2>/dev/null; then
+            echo "[serve] $name exited before becoming healthy; last log lines:" >&2
+            tail -n 60 "$log" >&2
+            return 1
+        fi
+        if [ "$waited" -ge "$GG_VLLM_HEALTH_TIMEOUT_S" ]; then
+            echo "[serve] $name not healthy after ${waited}s; last log lines:" >&2
+            tail -n 60 "$log" >&2
+            return 1
+        fi
+        sleep 5
+        waited=$((waited + 5))
+    done
+    echo "[serve] $name healthy after ${waited}s (pid $pid)"
+}
+
+stop_all_vllm() {
+    local pid
+    for pid in $GG_VLLM_PIDS; do
+        if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+        fi
+    done
+    for pid in $GG_VLLM_PIDS; do
+        wait "$pid" 2>/dev/null || true
+    done
+    GG_VLLM_PIDS=""
+}

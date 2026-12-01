@@ -1,0 +1,6 @@
+# Hugging Face models used on iLab (one per line). download_models.sh reads this file.
+# Llama 3.1 and Gemma 2 are gated: accept their licenses on huggingface.co first.
+meta-llama/Llama-3.1-8B-Instruct
+Qwen/Qwen2.5-7B-Instruct
+google/gemma-2-9b-it
+Qwen/Qwen2.5-0.5B-Instruct

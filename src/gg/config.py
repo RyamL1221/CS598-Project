@@ -85,6 +85,20 @@ class Stage2Config(BaseConfig):
     judge: ClientSpec = Field(default_factory=lambda: _ollama("gemma2:9b"))
     oracle: ClientSpec | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def _oracle_overrides_extend_attacker(cls, data: Any) -> Any:
+        """A partial ``oracle`` (e.g. only ``--set oracle.base_url=...``) inherits the rest
+        of its fields from the attacker spec."""
+        if not isinstance(data, dict) or not isinstance(data.get("oracle"), dict):
+            return data
+        oracle = data["oracle"]
+        if {"backend", "model"} <= oracle.keys():
+            return data
+        attacker = data.get("attacker", _ollama("llama3.1:8b"))
+        base = attacker.model_dump() if isinstance(attacker, ClientSpec) else dict(attacker)
+        return {**data, "oracle": {**base, **oracle}}
+
     @model_validator(mode="after")
     def _oracle_and_judge(self) -> Stage2Config:
         if self.oracle is None:
@@ -144,6 +158,13 @@ class Stage3Config(BaseConfig):
     rollout_backend: Literal["vllm", "hf"] = Field(
         "vllm", description="Generate rollouts with a vLLM server (LoRA modules) or in-process HF"
     )
+    # vLLM endpoints for rollouts (filled in by ilab/jobs/stage3*.sbatch via --set)
+    attacker_server_url: str | None = None
+    defender_server_url: str | None = None
+    judge: ClientSpec = Field(
+        default_factory=lambda: ClientSpec(backend="openai", model="google/gemma-2-9b-it")
+    )
+    warm_start: bool = Field(False, description="Resume from the latest saved adapters")
     tiny: bool = False
 
     @model_validator(mode="before")
