@@ -28,6 +28,9 @@ train = [
     "accelerate",
     "bitsandbytes",
 ]
+serve = [
+    "vllm; sys_platform == 'linux'",  # iLab only; never installed on the Mac
+]
 dev = [
     "pytest",
     "nashpy",

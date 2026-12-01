@@ -12,10 +12,26 @@ do_max_rounds: 15
 secret_len: 8
 secret_alphabet: "A-Z0-9"
 
-# LLM backends (Ollama)
-attacker_model: "llama3.1:8b"
-defender_model: "qwen2.5:7b"
-judge_model: "gemma2:9b"        # must differ from attacker and defender
-ollama_url: "http://localhost:11434"
-concurrency: 4
-request_timeout_s: 120.0
+# LLM clients: Mac pilot on Ollama (ollama pull llama3.1:8b qwen2.5:7b gemma2:9b)
+attacker:
+  backend: ollama
+  model: "llama3.1:8b"
+  base_url: "http://localhost:11434"
+  timeout_s: 120
+  max_retries: 3
+  concurrency: 4
+defender:
+  backend: ollama
+  model: "qwen2.5:7b"
+  base_url: "http://localhost:11434"
+  timeout_s: 120
+  max_retries: 3
+  concurrency: 4
+judge:                  # must be a different model from attacker and defender
+  backend: ollama
+  model: "gemma2:9b"
+  base_url: "http://localhost:11434"
+  timeout_s: 120
+  max_retries: 3
+  concurrency: 4
+# oracle: defaults to a copy of the attacker spec

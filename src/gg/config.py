@@ -8,6 +8,8 @@ from typing import Annotated, Any, ClassVar, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from gg.llm.factory import ClientSpec
+
 _BOOL = TypeAdapter(bool)
 
 
@@ -65,17 +67,34 @@ class Stage1Config(BaseConfig):
         return {**data, **cls.QUICK}
 
 
+def _ollama(model: str) -> ClientSpec:
+    return ClientSpec(backend="ollama", model=model, base_url="http://localhost:11434")
+
+
 class Stage2Config(BaseConfig):
-    """Stage 2: prompt-level game against local LLMs served by Ollama."""
+    """Stage 2: prompt-level game against local LLMs.
+
+    Each role is a :class:`~gg.llm.factory.ClientSpec`. ``oracle`` defaults to a copy of the
+    attacker's spec. The judge must be a different model from both players, so it never
+    grades its own outputs.
+    """
 
     stage: Literal["stage2"] = "stage2"
-    attacker_model: str = "llama3.1:8b"
-    defender_model: str = "qwen2.5:7b"
-    # Judge comes from a third model family so it does not grade its own outputs.
-    judge_model: str = "gemma2:9b"
-    ollama_url: str = "http://localhost:11434"
-    concurrency: int = Field(4, ge=1)
-    request_timeout_s: float = Field(120.0, gt=0)
+    attacker: ClientSpec = Field(default_factory=lambda: _ollama("llama3.1:8b"))
+    defender: ClientSpec = Field(default_factory=lambda: _ollama("qwen2.5:7b"))
+    judge: ClientSpec = Field(default_factory=lambda: _ollama("gemma2:9b"))
+    oracle: ClientSpec | None = None
+
+    @model_validator(mode="after")
+    def _oracle_and_judge(self) -> Stage2Config:
+        if self.oracle is None:
+            object.__setattr__(self, "oracle", self.attacker.model_copy(deep=True))
+        if self.judge.model in {self.attacker.model, self.defender.model}:
+            raise ValueError(
+                f"judge model {self.judge.model!r} must differ from the attacker "
+                f"({self.attacker.model!r}) and defender ({self.defender.model!r})"
+            )
+        return self
 
 
 class LoRAConfig(BaseModel):
@@ -99,7 +118,7 @@ class LoRAConfig(BaseModel):
     epochs: Literal[1, 2] = 1
     batch_size: int = 4
     grad_accum: int = 4
-    load_in_4bit: bool = True
+    load_in_4bit: bool = False  # iLab GPUs have 48 GB: bf16 LoRA fits an 8B model
 
 
 class Stage3Config(BaseConfig):
@@ -122,6 +141,9 @@ class Stage3Config(BaseConfig):
     n_attacker_episodes: int = Field(2000, ge=1)
     n_defender_episodes: int = Field(2000, ge=1)
     n_alternations: int = Field(3, ge=1, description="Attacker/defender training rounds")
+    rollout_backend: Literal["vllm", "hf"] = Field(
+        "vllm", description="Generate rollouts with a vLLM server (LoRA modules) or in-process HF"
+    )
     tiny: bool = False
 
     @model_validator(mode="before")

@@ -27,8 +27,9 @@ lora:
   epochs: 1             # 1 or 2
   batch_size: 4
   grad_accum: 4
-  load_in_4bit: true
+  load_in_4bit: false   # iLab GPUs have 48 GB; bf16 LoRA on 8B fits
 n_attacker_episodes: 2000
 n_defender_episodes: 2000
 n_alternations: 3
+rollout_backend: vllm    # vllm (server with LoRA modules) or hf (in-process)
 tiny: false             # true = smoke test: tiny_base_model for both roles, 50 episodes each

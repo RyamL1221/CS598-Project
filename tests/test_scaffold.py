@@ -42,12 +42,32 @@ def test_nested_overrides_stage3():
 
 def test_stage2_model_defaults_and_judge_is_distinct():
     for cfg in (Stage2Config(), load_config(CONFIGS / "stage2.yaml")):
-        assert cfg.attacker_model == "llama3.1:8b"
-        assert cfg.defender_model == "qwen2.5:7b"
-        assert cfg.judge_model == "gemma2:9b"
-        assert cfg.judge_model not in {cfg.attacker_model, cfg.defender_model}
-    cfg = load_config(CONFIGS / "stage2.yaml", ["judge_model=mistral:7b"])
-    assert cfg.judge_model == "mistral:7b"
+        assert cfg.attacker.model == "llama3.1:8b"
+        assert cfg.defender.model == "qwen2.5:7b"
+        assert cfg.judge.model == "gemma2:9b"
+        for spec in (cfg.attacker, cfg.defender, cfg.judge):
+            assert spec.backend == "ollama" and spec.base_url == "http://localhost:11434"
+        assert cfg.judge.model not in {cfg.attacker.model, cfg.defender.model}
+        assert cfg.oracle == cfg.attacker  # oracle defaults to the attacker spec
+    cfg = load_config(CONFIGS / "stage2.yaml", ["judge.model=mistral:7b", "attacker.concurrency=8"])
+    assert cfg.judge.model == "mistral:7b" and cfg.attacker.concurrency == 8
+    assert cfg.oracle.concurrency == 8
+    with pytest.raises(ValueError, match="judge model"):
+        load_config(CONFIGS / "stage2.yaml", ["judge.model=qwen2.5:7b"])
+    explicit = load_config(
+        CONFIGS / "stage2.yaml", ["oracle={backend: ollama, model: 'mistral:7b'}"]
+    )
+    assert explicit.oracle.model == "mistral:7b"
+
+
+def test_stage2_ilab_config():
+    cfg = load_config(CONFIGS / "stage2_ilab.yaml")
+    assert {s.backend for s in (cfg.attacker, cfg.defender, cfg.judge, cfg.oracle)} == {"openai"}
+    assert cfg.attacker.model == "meta-llama/Llama-3.1-8B-Instruct"
+    assert cfg.defender.model == "Qwen/Qwen2.5-7B-Instruct"
+    assert cfg.judge.model == "google/gemma-2-9b-it"
+    cfg = load_config(CONFIGS / "stage2_ilab.yaml", ["defender.base_url=http://gpu7:8001"])
+    assert cfg.defender.base_url == "http://gpu7:8001"
 
 
 def test_stage3_defaults():
@@ -62,6 +82,7 @@ def test_stage3_defaults():
             "q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj",
         ]  # fmt: skip
         assert cfg.lora.epochs == 1
+        assert cfg.lora.load_in_4bit is False and cfg.rollout_backend == "vllm"
 
 
 def test_stage3_tiny_switches_models_and_episodes():
