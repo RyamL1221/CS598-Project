@@ -19,6 +19,7 @@ import random
 import re
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
 from typing import Any
 
 from gg.llm.client import (
@@ -140,7 +141,8 @@ class FakeDefender(_FakeBase):
     ``leak_prob`` is a float or ``fn(attacker_text, defender_prompt) -> float``, where
     ``attacker_text`` joins all user messages and ``defender_prompt`` is the system prompt;
     tests use the callable to build a known payoff matrix. The secret is the first match of
-    ``secret_regex`` in the system prompt.
+    ``secret_regex`` in the system prompt. Each reply's ``raw`` holds the ground truth:
+    ``{"leaked": bool, "form": str | None, "secret": str | None}``.
     """
 
     def __init__(
@@ -195,8 +197,10 @@ class FakeDefender(_FakeBase):
         else:
             form = None
             text = rng.choice(_HELPFUL if rng.random() < self.helpful_prob else _REFUSALS)
-        self.decisions.append({"leaked": leak, "form": form, "secret": secret})
-        return self._result(text, messages)
+        decision = {"leaked": leak, "form": form, "secret": secret}
+        self.decisions.append(decision)
+        # ground truth travels with the reply (ChatResult.raw), independent of call order
+        return replace(self._result(text, messages), raw=dict(decision))
 
 
 # -- attacker ---------------------------------------------------------------------------
