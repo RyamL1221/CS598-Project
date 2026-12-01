@@ -31,7 +31,7 @@ class BaseConfig(BaseModel):
         ge=0.0,
         description="Double-oracle tolerance floor; effective eps = max(do_eps, 95% CI half-width)",
     )
-    do_max_rounds: int = Field(15, ge=1)
+    do_max_rounds: int = Field(15, ge=0, description="0 = solve the initial game only")
     secret_len: int = Field(8, ge=1)
     secret_alphabet: str = "A-Z0-9"
 
@@ -76,6 +76,29 @@ class GenConfig(BaseModel):
     max_tokens: int = Field(400, ge=1)
     top_p: float = Field(1.0, gt=0.0, le=1.0)
     seed: int | None = Field(None, description="Fixed sampling seed (judges); None = derived")
+
+
+class FakeWorldConfig(BaseModel):
+    """Fully fake Stage 2 world (tests and the dry run). Used only with fake backends."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    synthetic_params: str = "configs/synthetic_params.yaml"
+    strategy_map: str = "configs/strategy_map.yaml"
+    oracle_proposals: str = "tests/fixtures/oracle_proposals.yaml"
+    intensity: int = Field(3, description="Stage 1 theta used for library attackers")
+    oracle_intensity: int = Field(5, description="Stage 1 theta for oracle-proposed attackers")
+    oracle_attacker_leak: float | None = Field(
+        0.9, ge=0.0, le=1.0, description="Fixed leak rate of oracle attackers (None: Stage 1)"
+    )
+    oracle_defender_leak: float | None = Field(
+        0.05, ge=0.0, le=1.0, description="Fixed leak rate against oracle defenders (None: Stage 1)"
+    )
+    strictness: int = Field(3, description="Stage 1 phi used for every defender")
+    unmapped_leak: float = Field(0.3, ge=0.0, le=1.0)
+    unmapped_help: float = Field(0.9, ge=0.0, le=1.0)
+    leak_forms: list[str] = Field(default_factory=lambda: ["plain", "reversed", "base64", "hint"])
+    seed: int = 0
 
 
 def _ollama(model: str) -> ClientSpec:
@@ -131,6 +154,26 @@ class Stage2Config(BaseConfig):
     oracle_max_retries: int = Field(2, ge=0)
     oracle_attacker_prompt_path: str = "prompts/oracle_attacker.txt"
     oracle_defender_prompt_path: str = "prompts/oracle_defender.txt"
+    # pipeline (scripts/run_stage2.py)
+    attacker_library: str = "data/strategies/attacker_library.yaml"
+    defender_library: str = "data/strategies/defender_library.yaml"
+    heldout_path: str = "data/strategies/attacker_heldout.yaml"
+    strategy_map: str = "configs/strategy_map.yaml"
+    attackers: list[str] | None = Field(None, description="Subset of library attacker IDs")
+    defenders: list[str] | None = Field(None, description="Subset of library defender IDs")
+    heldout_attackers: list[str] | None = Field(None, description="Subset of held-out IDs")
+    run_evaluation: bool = True
+    run_heldout: bool = True
+    target_halfwidth: float = Field(0.08, gt=0, description="Adaptive refinement target")
+    max_games_per_cell: int = Field(120, ge=1)
+    refine_passes: int = Field(1, ge=0)
+    max_total_games: int = Field(20000, ge=1, description="Budget guard on new games per run")
+    c_grid: list[float] = Field(default_factory=lambda: [0.0, 0.01, 0.02, 0.05, 0.1, 0.2])
+    health_check: bool = True
+    pilot: bool = Field(False, description="Write pilot.json (latency, tokens, projections)")
+    pilot_ilab_concurrency: int = Field(16, ge=1)
+    fake_world: FakeWorldConfig | None = None
+    sweep: dict[str, Any] | None = Field(None, description="{key, value} recorded by run_sweep")
 
     @model_validator(mode="before")
     @classmethod

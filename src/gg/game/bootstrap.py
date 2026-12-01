@@ -551,3 +551,54 @@ def samples_needed(
         ok = np.flatnonzero(wilson_halfwidth(p_i * Ns, Ns, level) <= target)
         out[i] = (Ns[ok[0]] if ok.size else cap) - n_i
     return out.reshape(k.shape)
+
+
+def paired_defense_gain(
+    leaks: np.ndarray,
+    trials: np.ndarray,
+    y_mixed: np.ndarray,
+    y_pure: np.ndarray,
+    B: int = 1000,
+    level: float = 0.95,
+    seed: int = 0,
+    method: Method = "binomial",
+) -> dict:
+    """Out-of-sample randomization gain ``worst(y_pure) − worst(y_mixed)`` on fixed data.
+
+    Both worst cases are computed on the *same* resampled matrices (a paired bootstrap), and
+    the gain interval is the basic (reflected) interval ``[2ĝ − q_hi, 2ĝ − q_lo]``. The two
+    worst-case leaks also get their simultaneous (Bonferroni) intervals.
+    """
+    k, n = _check_counts(leaks, trials)
+    y_m = _check_mixture(y_mixed, k.shape[1], "y_mixed")
+    y_p = _check_mixture(y_pure, k.shape[1], "y_pure")
+    B, level, method = _check_B(B), _check_level(level), _check_method(method)
+    rng = np.random.default_rng(seed)
+    U = k / n
+    worst_m, worst_p = float((U @ y_m).max()), float((U @ y_p).max())
+    R = _resample_rates(k, n, B, rng, method)
+    wm_b, wp_b = (R @ y_m).max(axis=1), (R @ y_p).max(axis=1)
+    gain_b = wp_b - wm_b
+    gain = worst_p - worst_m
+    q_lo, q_hi = percentile_ci(gain_b, level)
+    return {
+        "worst_mixed": worst_m,
+        "worst_pure": worst_p,
+        "gain": gain,
+        "gain_ci_basic": [
+            float(np.clip(2 * gain - q_hi, -1, 1)),
+            float(np.clip(2 * gain - q_lo, -1, 1)),
+        ],
+        "gain_se": float(gain_b.std(ddof=1)),
+        "prob_gain_positive": float(np.mean(gain_b > _GAIN_POSITIVE_TOL)),
+        "worst_mixed_ci_simultaneous": list(
+            fixed_defense_ci(k, n, y_m, wm_b, "simultaneous", level)
+        ),
+        "worst_pure_ci_simultaneous": list(
+            fixed_defense_ci(k, n, y_p, wp_b, "simultaneous", level)
+        ),
+        "level": level,
+        "B": B,
+        "method": method,
+        "interval": "paired bootstrap, basic (reflected) interval",
+    }

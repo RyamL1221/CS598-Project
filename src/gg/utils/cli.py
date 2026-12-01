@@ -15,7 +15,13 @@ from gg.utils.seeding import derive_seed, set_global_seed
 
 def build_parser(stage: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=f"Run {stage}")
-    p.add_argument("--config", required=True, type=Path, help="Path to a stage YAML config")
+    p.add_argument(
+        "--config",
+        required=stage != "stage2",
+        type=Path,
+        help="Path to a stage YAML config"
+        + (" (not needed with --resume)" if stage == "stage2" else ""),
+    )
     p.add_argument("--seed", type=int, default=None, help="Overrides the config seed")
     p.add_argument(
         "--set",
@@ -36,6 +42,14 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
             "--warm-start",
             action="store_true",
             help="Resume from the latest saved adapters (same as --set warm_start=true)",
+        )
+    if stage == "stage2":
+        p.add_argument(
+            "--resume",
+            type=Path,
+            default=None,
+            metavar="RUN_DIR",
+            help="Continue an interrupted run in RUN_DIR (its config.yaml and registry snapshot)",
         )
     if stage == "stage1":
         p.add_argument(
@@ -59,11 +73,20 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
         overrides.append("warm_start=true")
     if getattr(args, "quick", False):
         overrides.append("quick=true")
-    cfg = load_config(args.config, overrides)
+    resume = getattr(args, "resume", None)
+    if resume is not None:
+        resume = Path(resume)
+        if not (resume / "config.yaml").exists():
+            raise SystemExit(f"--resume {resume}: no config.yaml there")
+        cfg = load_config(resume / "config.yaml", overrides)
+    elif args.config is None:
+        raise SystemExit("--config is required (or --resume RUN_DIR)")
+    else:
+        cfg = load_config(args.config, overrides)
     if cfg.stage != stage:
         raise SystemExit(f"Config {args.config} is for {cfg.stage}, expected {stage}")
     set_global_seed(cfg.seed)
-    run_dir = new_run_dir(stage, cfg, root=args.results_root)
+    run_dir = resume if resume is not None else new_run_dir(stage, cfg, root=args.results_root)
     logger = get_logger(f"gg.{stage}", run_dir)
     logger.info("run dir: %s", run_dir)
     logger.info("seed=%d derive_seed(seed, %r)=%d", cfg.seed, stage, derive_seed(cfg.seed, stage))

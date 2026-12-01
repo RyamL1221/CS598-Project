@@ -64,6 +64,7 @@ class PromptOracle:
         self.template = template if template is not None else resolve_path(path).read_text()
         self.log = logger or log
         self.records: list[Path] = []
+        self.record_prefix = ""  # e.g. "refine1_" for extra double-oracle passes
 
     # -- pieces ---------------------------------------------------------------------------
 
@@ -127,7 +128,7 @@ class PromptOracle:
 
     def __call__(self, state: Any) -> list[str]:
         t = int(state.round)
-        rel = f"oracle/round_{t}_{self.role}.json"
+        rel = f"oracle/{self.record_prefix}round_{t}_{self.role}.json"
         record: dict[str, Any] = {"round": t, "role": self.role, "attempts": [],
                                   "proposals": [], "rejected": [], "registered": [],
                                   "dropped_inadmissible": [], "screen_scores": {},

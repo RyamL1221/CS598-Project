@@ -40,7 +40,7 @@ from gg.game.metrics import (
 )
 from gg.strategies.registry import assert_no_heldout
 
-Status = Literal["converged", "max_rounds"]
+Status = Literal["converged", "max_rounds", "budget"]  # budget: set by callers that cap games
 
 
 @dataclass(frozen=True)

@@ -348,3 +348,87 @@ def plot_commitment(commitment: pd.DataFrame) -> Figure:
         ax.set_title("Value of commitment under query costs")
         ax.legend(frameon=False)
     return fig
+
+
+# -- Stage 2 ----------------------------------------------------------------------------
+
+
+def plot_matrix_heatmap(
+    U: np.ndarray,
+    row_labels: Sequence[str],
+    col_labels: Sequence[str],
+    title: str = "Estimated leak rate (selection split)",
+    annotate: bool = True,
+) -> Figure:
+    """Generic leak-rate heatmap with free-form labels (Stage 2 strategies)."""
+    U = np.asarray(U, dtype=float)
+    with _style():
+        fig = Figure(figsize=SLIDE_SIZE, layout="constrained")
+        ax = fig.subplots()
+        im = ax.imshow(U, cmap="viridis", vmin=0.0, vmax=1.0, aspect="auto")
+        fig.colorbar(im, ax=ax, fraction=0.04, pad=0.01).set_label("leak rate")
+        ax.set_xticks(range(U.shape[1]), col_labels, rotation=30, ha="right")
+        ax.set_yticks(range(U.shape[0]), row_labels)
+        if annotate and U.size <= 150:
+            for (i, j), v in np.ndenumerate(U):
+                if np.isfinite(v):
+                    ax.text(j, i, f"{v:.2f}", ha="center", va="center",
+                            color="white" if v < 0.55 else "black")  # fmt: skip
+        ax.set_xlabel("defender")
+        ax.set_ylabel("attacker")
+        ax.set_title(title)
+    return fig
+
+
+def plot_do_convergence_stage2(log: pd.DataFrame) -> Figure:
+    """Oracle gap and eps (left) and the restricted-game value (right) by round."""
+    with _style():
+        fig, (ax_g, ax_v) = _new_figure(2)
+        rounds = log["round"].to_numpy()
+        ax_g.plot(rounds, log["oracle_gap"], marker="o", label="oracle gap")
+        ax_g.step(rounds, log["eps"], where="mid", color=OKABE_ITO["black"], linestyle="--",
+                  label="eps_t")  # fmt: skip
+        ax_g.set_xlabel("double-oracle round")
+        ax_g.set_ylabel("best-response gap (leak rate)")
+        ax_g.set_ylim(bottom=0)
+        ax_g.legend(frameon=False)
+        ax_v.plot(rounds, log["value"], marker="s", color=OKABE_ITO["vermillion"])
+        ax_v.set_xlabel("double-oracle round")
+        ax_v.set_ylabel("restricted-game value (leak rate)")
+        for ax in (ax_g, ax_v):
+            ax.xaxis.get_major_locator().set_params(integer=True)
+        fig.suptitle("Stage 2 double oracle (selection split)")
+    return fig
+
+
+def plot_heldout(
+    names: Sequence[str],
+    leak: Sequence[float],
+    lo: Sequence[float],
+    hi: Sequence[float],
+    reference: float | None = None,
+    reference_ci: tuple[float, float] | None = None,
+    pure_leak: Sequence[float] | None = None,
+) -> Figure:
+    """Per held-out attacker leak rate against the frozen mixture (with CIs), and the
+    evaluation worst case of the mixture as a reference line."""
+    with _style():
+        fig, (ax,) = _new_figure(1)
+        pos = np.arange(len(names))
+        leak, lo, hi = (np.asarray(v, float) for v in (leak, lo, hi))
+        ax.bar(pos, leak, 0.6, yerr=np.vstack([leak - lo, hi - leak]), capsize=5,
+               color=OKABE_ITO["blue"], label="vs frozen mixture y*")  # fmt: skip
+        if pure_leak is not None:
+            ax.scatter(pos, pure_leak, marker="D", s=50, zorder=3, color=OKABE_ITO["orange"],
+                       label="vs best pure defense")  # fmt: skip
+        if reference is not None:
+            ax.axhline(reference, color=OKABE_ITO["black"], linestyle="--",
+                       label="y* worst case on evaluation")  # fmt: skip
+            if reference_ci is not None:
+                ax.axhspan(*reference_ci, color="0.85", zorder=0)
+        ax.set_xticks(pos, names, rotation=30, ha="right")
+        ax.set_ylabel("leak rate")
+        ax.set_ylim(0, 1)
+        ax.set_title("Held-out attacks (never seen during selection)")
+        ax.legend(frameon=False, loc="upper left")
+    return fig

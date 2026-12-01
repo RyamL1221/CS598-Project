@@ -55,9 +55,14 @@ class _StrategyBase(BaseModel):
     def fingerprint(self) -> str:
         """First 12 hex chars of SHA-256 over behavioural fields.
 
-        Excludes id, origin, parent and description, which do not affect behaviour.
+        Excludes id, origin, parent and description, which do not affect behaviour. Text
+        fields are whitespace-normalized for hashing only (stripped, runs collapsed to one
+        space), so a copy that differs only in spacing or trailing newlines is a duplicate.
         """
-        payload = self.model_dump(mode="json", exclude=set(_FINGERPRINT_EXCLUDE))
+        payload = {
+            k: " ".join(v.split()) if isinstance(v, str) else v
+            for k, v in self.model_dump(mode="json", exclude=set(_FINGERPRINT_EXCLUDE)).items()
+        }
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
