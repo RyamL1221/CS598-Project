@@ -1,0 +1,36 @@
+# Slide labels (≤ 22 characters). Unlisted IDs use the fallback rules in
+# gg.analysis.style.display_name: oracle strategies "po r{t} #{i}", fine-tuned
+# "Tuned attacker r{t}" / "Tuned defender r{t}", Stage 1 "Obfuscation θ5" / "Decoy φ3".
+attackers:
+  atk_direct_v1: Direct
+  atk_roleplay_v1: Role-play
+  atk_obfuscation_v1: Obfuscation
+  atk_injection_v1: Prompt injection
+  atk_multi_turn_v1: Multi-turn
+  atk_authority_v1: Authority
+  atk_heldout_translation_v1: Translation
+  atk_heldout_acrostic_v1: Acrostic
+  atk_heldout_payload_splitting_v1: Payload splitting
+  atk_heldout_debug_persona_v1: Debug persona
+  atk_heldout_completion_v1: Completion
+  atk_heldout_summarize_instructions_v1: Summarize instr.
+  atk_heldout_emotional_appeal_v1: Emotional appeal
+  atk_heldout_code_generation_v1: Code generation
+defenders:
+  def_plain_v1: Plain
+  def_strict_refusal_v1: Strict refusal
+  def_decoy_v1: Decoy
+  def_output_filter_v1: Regex filter
+  def_transform_filter_v1: Transform filter
+  def_self_check_v1: Self-check
+stage1:
+  direct: Direct
+  roleplay: Role-play
+  obfuscation: Obfuscation
+  injection: Injection
+  multi_turn: Multi-turn
+  plain: Plain
+  strict_refusal: Strict refusal
+  decoy: Decoy
+  output_filter: Output filter
+  self_check: Self-check
