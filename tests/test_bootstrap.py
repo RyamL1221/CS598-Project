@@ -1,4 +1,5 @@
 import json
+import os
 import time
 
 import numpy as np
@@ -156,7 +157,8 @@ def test_25x25_bootstrap_is_fast():
     bootstrap_game(k, n, B=1000)
     elapsed = time.process_time() - t0
     print(f"25x25 bootstrap, B=1000: {elapsed:.2f} s CPU")
-    assert elapsed < 5.0
+    # ~2 s on a laptop; shared GitHub runners have measured 4-6 s of CPU for the same work
+    assert elapsed < (10.0 if os.environ.get("CI") else 5.0)
 
 
 # -- fixed defense / admissibility ------------------------------------------------------
