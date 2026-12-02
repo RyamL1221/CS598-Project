@@ -212,6 +212,7 @@ def test_stage3_tiny_and_check_gpu_jobs(tmp_path):
     assert "--tiny" in py and "judge.backend=fake" in py
     out = _job_dry_run("check_gpu", tmp_path)
     assert len(_vllm_lines(out)) == 1 and "llm_smoke.py" in out and "-m gpu -k hf" in out
+    assert "tests/test_stage3_train_gpu.py" in out
     assert "nvidia-smi" in out
 
 

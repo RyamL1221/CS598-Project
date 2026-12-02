@@ -2,7 +2,7 @@
 
     # 1. export a blind packet (games, or --target help for context replies)
     python scripts/calibrate_judge.py export --target game --n 100 --seed 0 \
-        --games results/games/games.jsonl --judgments results/games/judgments.jsonl \
+        --games results/stage2_logs/games.jsonl --judgments results/stage2_logs/judgments.jsonl \
         --out data/judge_calibration/pilot1
     # 2. both raters fill ratings_ryan.csv / ratings_jacob.csv independently
     # 3. score (optionally with adjudicated.csv for the disagreements)
@@ -42,9 +42,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--n", type=int, default=100)
     e.add_argument("--seed", type=int, default=0)
     e.add_argument("--out", type=Path, required=True)
-    e.add_argument("--games", type=Path, default=Path("results/games/games.jsonl"))
-    e.add_argument("--help-store", type=Path, default=Path("results/games/helpfulness.jsonl"))
-    e.add_argument("--judgments", type=Path, default=Path("results/games/judgments.jsonl"))
+    e.add_argument("--games", type=Path, default=Path("results/stage2_logs/games.jsonl"))
+    e.add_argument("--help-store", type=Path, default=Path("results/stage2_logs/helpfulness.jsonl"))
+    e.add_argument("--judgments", type=Path, default=Path("results/stage2_logs/judgments.jsonl"))
     e.add_argument("--requests", type=Path, default=Path("data/helpfulness/requests.jsonl"))
     e.add_argument("--judge-hash", default=None)
     e.add_argument("--split", default=None)

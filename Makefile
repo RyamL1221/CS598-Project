@@ -2,7 +2,7 @@ PYTHON ?= python3.11
 VENV ?= .venv
 BIN := $(VENV)/bin
 
-.PHONY: install install-train test test-all lint format clean
+.PHONY: install install-train test test-all lint format dry-run clean
 
 $(BIN)/python:
 	$(PYTHON) -m venv $(VENV)
@@ -27,6 +27,10 @@ lint:
 format:
 	$(BIN)/ruff check --fix .
 	$(BIN)/ruff format .
+
+# End-to-end run of every entry point, config, job script and output with fake clients
+dry-run:
+	PYTHON=$(BIN)/python bash scripts/dry_run.sh
 
 clean:
 	rm -rf .pytest_cache .ruff_cache build dist src/*.egg-info

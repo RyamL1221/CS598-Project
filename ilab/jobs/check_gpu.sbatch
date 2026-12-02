@@ -22,4 +22,6 @@ stop_all_vllm
 
 # The HF client has never run anywhere else: exercise it on the real GPU.
 run_cmd python -m pytest -m gpu -k hf -v tests/test_llm_clients.py
+# Both LoRA training paths (attacker SFT and defender SFT) on a tiny model.
+run_cmd python -m pytest -m gpu -v tests/test_stage3_train_gpu.py
 echo "check_gpu: all OK"

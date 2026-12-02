@@ -544,26 +544,38 @@ def h3_tau_frontier(inp: Inputs, n: dict) -> Built:
         raise Missing(n["missing"].get("h3.tau", "no τ sweep"))
     rows = h3["tau"]
     x = np.array([r["eq_helpfulness_eval"] for r in rows])
-    y = np.array([r["v_sel"] for r in rows])
-    yci = np.array([r["v_sel_ci"] for r in rows])
+    w = np.array([r["eval_worst"] for r in rows])
+    wci = np.array([r["eval_worst_ci"] for r in rows])
+    v = np.array([r["v_sel"] for r in rows])
     taus = [r["tau"] for r in rows]
     fig, (ax,) = st.new_figure()
-    ax.errorbar(
-        x, y, yerr=_err(y, yci), fmt="-o", color=C["mixed"], lw=2.5, ms=10, label="v*_sel (95% CI)"
-    )
-    _annotate_tau(ax, x, y, taus, dx=12, dy=6)
     span = max(x.max() - x.min(), 0.1)
+    dx = 0.01 * span
+    ax.plot(x - dx, v, "--o", color=C["muted"], lw=2, ms=8, label="v*_sel (selection)")
+    ax.errorbar(
+        x + dx,
+        w,
+        yerr=_err(w, wci),
+        fmt="-s",
+        color=C["mixed"],
+        lw=2.5,
+        ms=10,
+        label="evaluation worst-case of y* (95% CI)",
+    )
+    _annotate_tau(ax, x + dx, w, taus, dx=12, dy=6)
     mid = (x.max() + x.min()) / 2
     ax.set_xlim(mid - 0.7 * span, mid + 0.8 * span)
     ax.xaxis.set_major_formatter("{x:.2f}")
     ax.set_ylim(0, 1.05)
-    ax.set_xlabel("equilibrium helpfulness (evaluation)")
-    ax.set_ylabel("game value v* (leak)")
+    ax.set_xlabel("equilibrium helpfulness Σ y·h_eval")
+    ax.set_ylabel("leak rate")
     ax.legend(loc="upper left")
     return Built(
         fig,
-        f"Raising τ from {taus[0]:g} to {taus[-1]:g} moves v* from {fmt(y[0])} to {fmt(y[-1])}",
-        "One Stage 2 run per helpfulness floor τ (reusing logged games).",
+        f"Raising τ from {taus[0]:g} to {taus[-1]:g}: worst-case leak {fmt(w[0])} → "
+        f"{fmt(w[-1])} (Δ {fmt(h3['tau_diff'])} {fmt_ci(h3['tau_diff_ci'])})",
+        "One Stage 2 run per helpfulness floor τ (reusing logged games). The test uses the "
+        "evaluation worst case: v*_sel can only rise with τ on a fixed matrix.",
     )
 
 

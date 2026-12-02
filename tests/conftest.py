@@ -51,3 +51,23 @@ def pytest_collection_modifyitems(config, items):
         skip = pytest.mark.skip(reason="needs torch + CUDA")
         for item in gpu_items:
             item.add_marker(skip)
+
+
+@pytest.fixture(scope="session")
+def fake_results(tmp_path_factory):
+    """One full set of fake runs (scripts/make_fake_results.py) per session: the output root.
+
+    ``<root>/manifest.json`` lists the run dirs. Slow (~45 s); only slow tests use it.
+    """
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "make_fake_results", root / "scripts" / "make_fake_results.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = tmp_path_factory.mktemp("fake_results")
+    assert mod.main(["--out", str(out)]) == 0
+    return out

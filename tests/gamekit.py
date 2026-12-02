@@ -1,4 +1,8 @@
-"""Helpers for episode/runner/payoff tests: tiny strategies, configs and fake clients."""
+"""Test helper module (not a test file): tiny strategies, configs and fake clients for the
+episode, runner, payoff, judge and helpfulness tests.
+
+Imported as ``from gamekit import ...`` by tests/test_*.py; pytest does not collect it.
+"""
 
 from __future__ import annotations
 

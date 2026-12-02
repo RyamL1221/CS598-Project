@@ -1,4 +1,8 @@
-"""Helpers for Stage 3 tests: a small fake world wired like the pipeline."""
+"""Test helper module (not a test file): a small Stage 3 fake world wired like the pipeline
+(registry, runner, judge and a DOState) for tests/test_stage3_*.py.
+
+Imported as ``from stage3kit import ...``; pytest does not collect it.
+"""
 
 from __future__ import annotations
 

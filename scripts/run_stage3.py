@@ -1,6 +1,9 @@
-"""Stage 3: attacker LoRA fine-tuning inside double oracle, from a frozen Stage 2 run.
+"""Stage 3: LoRA fine-tuning oracles for both players inside double oracle (H4 table).
 
     python scripts/run_stage3.py --config configs/stage3.yaml --stage2-run results/stage2_<ts>
+    python scripts/run_stage3.py --config configs/stage3.yaml --warm-start   # no Stage 2 yet
+    python scripts/run_stage3.py --config configs/stage3.yaml --stage2-run results/stage2_<ts> \
+        --import-from results/stage3_<warm ts>    # merge a warm run's checkpoints, no retraining
     python scripts/run_stage3.py --resume results/stage3_<ts>         # continue a run
     python scripts/run_stage3.py --config configs/stage3.yaml --stage2-run ... --tiny
 

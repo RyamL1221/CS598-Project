@@ -28,10 +28,10 @@ def _main(script):
 
 
 @pytest.fixture(scope="session")
-def fake(tmp_path_factory):
-    out = tmp_path_factory.mktemp("fake_results")
-    assert _main("make_fake_results")(["--out", str(out)]) == 0
-    return json.loads((out / "manifest.json").read_text()), out / "manifest.json"
+def fake(fake_results):
+    """(manifest dict, manifest path) of the session's fake runs (conftest.fake_results)."""
+    manifest = fake_results / "manifest.json"
+    return json.loads(manifest.read_text()), manifest
 
 
 @pytest.fixture(scope="session")
@@ -132,6 +132,7 @@ def test_titles_contain_the_formatted_numbers(rendered):
     assert S.fmt(nums["generalization"]["worst_leak"]) in t["gen_heldout"]
     assert f"{nums['h2']['stage3']['rounds']} round" in t["h2_do_stage3"]
     assert S.fmt(nums["h3"]["k_diff"]) in t["h3_k_sweep"]
+    assert S.fmt_ci(nums["h3"]["tau_diff_ci"]) in t["h3_tau_frontier"]
     # and the panel titles are on when titles are on
     assert all(f["title_texts"] for f in nums["figures"].values())
 
@@ -192,9 +193,17 @@ def test_verdict_h3():
     assert S.verdict_h3_k([0.2, 0.3, 0.5], [-0.1, 0.5]) == S.NOT_SUPPORTED  # CI includes 0
     assert S.verdict_h3_k([0.2, 0.4, 0.3], [0.05, 0.3]) == S.NOT_SUPPORTED  # not monotone
     assert S.verdict_h3_k([0.2], None) == S.NOT_EVALUATED
-    assert S.verdict_h3_tau([0.3, 0.3, 0.6]) == S.SUPPORTED  # ties count as non-decreasing
-    assert S.verdict_h3_tau([0.3, 0.2]) == S.NOT_SUPPORTED
-    assert S.verdict_h3_tau([]) == S.NOT_EVALUATED
+    # τ: the evaluation worst case at the largest τ minus the smallest, CI must be > 0.
+    # Monotone (0.30 -> 0.35) but within the noise: not supported.
+    small = S.diff_ci_independent(0.30, [0.20, 0.40], 0.35, [0.25, 0.45])
+    assert small[0] < 0 < small[1]
+    assert S.verdict_h3_tau(small) == S.NOT_SUPPORTED
+    # A clear positive difference (0.20 -> 0.60): supported.
+    clear = S.diff_ci_independent(0.20, [0.15, 0.25], 0.60, [0.55, 0.65])
+    assert S.verdict_h3_tau(clear) == S.SUPPORTED
+    # A clear negative difference is not support either.
+    assert S.verdict_h3_tau([-0.5, -0.1]) == S.NOT_SUPPORTED
+    assert S.verdict_h3_tau(None) == S.NOT_EVALUATED
 
 
 def test_verdict_h4_generalization_judge():
@@ -220,7 +229,7 @@ def test_verdicts_from_crafted_numbers():
         "h3": {
             "k": [{"eval_worst": 0.2}, {"eval_worst": 0.5}],
             "k_diff_ci": [0.1, 0.5],
-            "tau": [{"v_sel": 0.4}, {"v_sel": 0.3}],
+            "tau_diff_ci": [-0.1, 0.2],
         },
         "h4": {"delta_attacker_ci": [0.1, 0.3], "delta_defender_ci": [-0.4, -0.1]},
         "generalization": {"exploitable_flags": [False, True]},

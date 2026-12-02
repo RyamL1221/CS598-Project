@@ -19,3 +19,16 @@ jobs:
         run: make lint
       - name: Test
         run: make test-all
+
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: make install PYTHON=python
+      - name: End-to-end dry run (fake clients)
+        run: make dry-run
