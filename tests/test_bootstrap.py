@@ -151,10 +151,11 @@ def test_beta_method_spreads_degenerate_cells():
 def test_25x25_bootstrap_is_fast():
     rng = np.random.default_rng(8)
     k, n = _counts(rng.uniform(size=(25, 25)), 30, rng)
-    t0 = time.perf_counter()
+    # CPU time of this process, not wall time: CI runs the slow tests in parallel on 2 cores
+    t0 = time.process_time()
     bootstrap_game(k, n, B=1000)
-    elapsed = time.perf_counter() - t0
-    print(f"25x25 bootstrap, B=1000: {elapsed:.2f} s")
+    elapsed = time.process_time() - t0
+    print(f"25x25 bootstrap, B=1000: {elapsed:.2f} s CPU")
     assert elapsed < 5.0
 
 

@@ -67,7 +67,7 @@ cmd=(sbatch -G "${GG_GPU_TYPE:-a6000}:$n_gpus"
     "--output=$GG_LOG_DIR/$log_name.out"
     "--error=$GG_LOG_DIR/$log_name.err")
 if [ -n "${GG_MAIL:-}" ]; then
-    cmd+=(--mail-type=END,FAIL "--mail-user=$GG_MAIL")
+    cmd+=("--mail-type=END,FAIL" "--mail-user=$GG_MAIL")
 fi
 cmd+=(${array[@]+"${array[@]}"} "$script" "$@")
 

@@ -43,6 +43,14 @@ map_gpus() {
     echo "$out"
 }
 
+# start_vllm exports GG_URL_<name>; the roles the job scripts use are declared here (empty
+# until started) so that shellcheck, which follows this file, knows they exist.
+GG_URL_attacker="${GG_URL_attacker:-}"
+GG_URL_defender="${GG_URL_defender:-}"
+GG_URL_judge="${GG_URL_judge:-}"
+GG_URL_policy="${GG_URL_policy:-}"
+GG_URL_tiny="${GG_URL_tiny:-}"
+
 # start_vllm NAME MODEL GPU_IDS MEM_UTIL [extra vllm args...]
 start_vllm() {
     if [ "$#" -lt 4 ]; then
