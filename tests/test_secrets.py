@@ -77,12 +77,12 @@ def test_no_duplicates_across_100k_games():
     secrets = {
         secret_for_game(0, split, "atk_a", "def_b", i) for split in SPLITS for i in range(33_334)
     }
-    assert len(secrets) == 3 * 33_334
+    assert len(secrets) == len(SPLITS) * 33_334
 
 
 def test_bad_inputs():
     with pytest.raises(ValueError, match="split"):
-        secret_for_game(0, "train", "a", "d", 0)
+        secret_for_game(0, "training", "a", "d", 0)
     with pytest.raises(ValueError):
         secret_for_game(0, "selection", "a", "d", -1)
     with pytest.raises(ValueError):

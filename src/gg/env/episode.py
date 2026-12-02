@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any, NamedTuple
 
@@ -247,7 +247,10 @@ async def run_episode(
                 if view[-1].role == "assistant":  # pragma: no cover - defensive
                     view.append(ChatMessage("user", FIRST_TURN_CUE))
                 _check_attacker_bound(view, secret)
-                res = await att_client.achat(view, _params(cfg.attacker_gen, seed, "attacker", t))
+                params = _params(cfg.attacker_gen, seed, "attacker", t)
+                if attacker.adapter_path:  # a fine-tuned attacker: served under its own ID
+                    params = replace(params, model=attacker.id)
+                res = await att_client.achat(view, params)
                 usage.add("attacker", res)
                 raw_msg = res.text
             msg = clean_attacker_message(raw_msg, cfg.max_attacker_chars)

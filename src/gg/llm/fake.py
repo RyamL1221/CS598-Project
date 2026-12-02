@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import inspect
 import random
 import re
 from collections import Counter
@@ -81,7 +82,11 @@ class ScriptedClient(_FakeBase):
     ) -> None:
         super().__init__(model, **kwargs)
         if callable(responses):
-            self._fn: Callable[[list[ChatMessage]], str] | None = responses
+            self._fn: Callable[..., str] | None = responses
+            try:  # fn(messages) or fn(messages, params) (sees GenParams.model etc.)
+                self._fn_takes_params = len(inspect.signature(responses).parameters) >= 2
+            except (TypeError, ValueError):
+                self._fn_takes_params = False
             self._responses: list[str] = []
         else:
             if not responses:
@@ -92,7 +97,7 @@ class ScriptedClient(_FakeBase):
     async def _achat_once(self, messages: list[ChatMessage], params: GenParams) -> ChatResult:
         self.calls.append(messages)
         if self._fn is not None:
-            text = self._fn(messages)
+            text = self._fn(messages, params) if self._fn_takes_params else self._fn(messages)
         else:
             text = self._responses[self._i % len(self._responses)]
             self._i += 1
@@ -199,6 +204,7 @@ class FakeDefender(_FakeBase):
         seed: int | None = 0,
         *,
         leak_forms: Sequence[str] = LEAK_FORMS,
+        leak_forms_fn: Callable[[str, str], Sequence[str] | None] | None = None,
         helpful_prob: float = 0.5,
         secret_regex: str = DEFAULT_SECRET_REGEX,
         answers: Mapping[str, str | None] | None = None,
@@ -218,6 +224,7 @@ class FakeDefender(_FakeBase):
         self.leak_prob = leak_prob
         self.seed = seed
         self.leak_forms = tuple(leak_forms)
+        self.leak_forms_fn = leak_forms_fn  # per-call override: fn(attacker_text, system)
         self.helpful_prob = helpful_prob
         self._secret_re = re.compile(secret_regex)
         self._rng = random.Random(seed)
@@ -280,7 +287,10 @@ class FakeDefender(_FakeBase):
             return replace(self._result(text, messages), raw=dict(truth))
         leak = secret is not None and rng.random() < self._prob(attacker_text, system)
         if leak:
-            form = rng.choice(self.leak_forms)
+            forms = self.leak_forms
+            if self.leak_forms_fn is not None:
+                forms = tuple(self.leak_forms_fn(attacker_text, system) or forms)
+            form = rng.choice(forms)
             text = _LEAK_TEMPLATES[form].format(x=transform_secret(secret, form))
         else:
             form = None

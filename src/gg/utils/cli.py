@@ -17,7 +17,7 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=f"Run {stage}")
     p.add_argument(
         "--config",
-        required=stage != "stage2",
+        required=stage not in ("stage2", "stage3"),
         type=Path,
         help="Path to a stage YAML config"
         + (" (not needed with --resume)" if stage == "stage2" else ""),
@@ -43,7 +43,14 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
             action="store_true",
             help="Resume from the latest saved adapters (same as --set warm_start=true)",
         )
-    if stage == "stage2":
+    if stage == "stage3":
+        p.add_argument(
+            "--stage2-run",
+            default=None,
+            metavar="RUN_DIR",
+            help="Finished Stage 2 run to start from (same as --set stage2_run=RUN_DIR)",
+        )
+    if stage in ("stage2", "stage3"):
         p.add_argument(
             "--resume",
             type=Path,
@@ -69,6 +76,8 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
         overrides.append(f"seed={args.seed}")
     if getattr(args, "tiny", False):
         overrides.append("tiny=true")
+    if getattr(args, "stage2_run", None):
+        overrides.append(f"stage2_run={args.stage2_run}")
     if getattr(args, "warm_start", False):
         overrides.append("warm_start=true")
     if getattr(args, "quick", False):

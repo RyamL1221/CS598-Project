@@ -11,13 +11,14 @@ source "$GG_ROOT/ilab/serve.sh"
 trap stop_all_vllm EXIT
 cd "$GG_ROOT"
 job_info
+: "${STAGE2_RUN:?set STAGE2_RUN to a finished Stage 2 run dir, e.g. $GG_RESULTS_ROOT/stage2_<ts>}"
 
 export VLLM_ALLOW_RUNTIME_LORA_UPDATING=True  # load new adapters without restarting
 start_vllm policy Qwen/Qwen2.5-0.5B-Instruct 0 0.30 --enable-lora --max-lora-rank 16
 GG_TRAIN_GPU="$(map_gpus 0)"
 export GG_TRAIN_GPU
 
-run_cmd python scripts/run_stage3.py --config configs/stage3.yaml --tiny \
+run_cmd python scripts/run_stage3.py --config configs/stage3.yaml --stage2-run "$STAGE2_RUN" --tiny \
     --results-root "$GG_RESULTS_ROOT" \
     --set "attacker_server_url=$GG_URL_policy" \
     --set "defender_server_url=$GG_URL_policy" \

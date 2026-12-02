@@ -18,7 +18,7 @@ import numpy as np
 
 from gg.utils.seeding import derive_seed
 
-SPLITS = ("selection", "evaluation", "heldout")
+SPLITS = ("selection", "evaluation", "heldout", "train")  # train: Stage 3 rollouts only
 _ALLOWED_CHARS = set(string.ascii_uppercase + string.digits)
 _TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])[A-Z0-9]{8}(?![A-Za-z0-9])")
 

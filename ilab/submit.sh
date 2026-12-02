@@ -5,7 +5,7 @@
 #                                                 stage3_tiny | stage3
 #   GG_GPU_TYPE=a6000 (default)   GG_MAIL=you@rutgers.edu (optional)   GG_DRY_RUN=1 (print only)
 #   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8" ilab/submit.sh stage2_sweep
-#   WARM_START=1 ilab/submit.sh stage3
+#   STAGE2_RUN=$GG_RESULTS_ROOT/stage2_<ts> [WARM_START=1] ilab/submit.sh stage3
 set -euo pipefail
 
 usage() {

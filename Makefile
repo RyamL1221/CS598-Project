@@ -15,10 +15,10 @@ install-train: $(BIN)/python
 	$(BIN)/pip install -e ".[dev,train]"
 
 test:
-	$(BIN)/pytest -m "not slow"
+	$(BIN)/pytest -n auto -m "not slow"
 
 test-all:
-	$(BIN)/pytest
+	$(BIN)/pytest -n auto
 
 lint:
 	$(BIN)/ruff check .

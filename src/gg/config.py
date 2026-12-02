@@ -97,6 +97,12 @@ class FakeWorldConfig(BaseModel):
     strictness: int = Field(3, description="Stage 1 phi used for every defender")
     unmapped_leak: float = Field(0.3, ge=0.0, le=1.0)
     unmapped_help: float = Field(0.9, ge=0.0, le=1.0)
+    oracle_defender_strong_families: list[str] = Field(
+        default_factory=lambda: ["roleplay", "obfuscation"],
+        description="Oracle defenders hold at oracle_defender_leak only against these families; "
+        "against the rest they leak like the plain defender",
+    )
+    ft_boost: float = Field(3.0, ge=0.0, description="Leak multiplier for atk_ft* adapters")
     leak_forms: list[str] = Field(default_factory=lambda: ["plain", "reversed", "base64", "hint"])
     seed: int = 0
 
@@ -225,17 +231,23 @@ class LoRAConfig(BaseModel):
     load_in_4bit: bool = False  # iLab GPUs have 48 GB: bf16 LoRA fits an 8B model
 
 
-class Stage3Config(BaseConfig):
-    """Stage 3: LoRA fine-tuning of attacker and defender.
+class Stage3Config(Stage2Config):
+    """Stage 3: LoRA fine-tuning best responses inside double oracle.
 
-    ``tiny=true`` is a smoke-test mode: both roles use ``tiny_base_model`` and both episode
-    counts become ``TINY_EPISODES``. The rewrite happens at validation time, so the saved
-    ``config.yaml`` shows the values that were actually used.
+    Inherits every Stage 2 setting (the Stage 3 pipeline reuses the Stage 2 phases and logs;
+    keep the outcome-relevant settings equal to the Stage 2 run so its games are reused).
+    ``attacker_server_url``/``defender_server_url`` (set by the iLab jobs) turn the attacker /
+    defender clients into vLLM (openai) clients for the base models.
+
+    ``tiny=true`` is a smoke-test mode: both roles use ``tiny_base_model``, both episode counts
+    become ``TINY_EPISODES``, the judge is fake, ``min_success_episodes`` is 5 and training is
+    capped at 20 steps. The rewrite happens at validation time, so the saved ``config.yaml``
+    shows the values that were actually used.
     """
 
     TINY_EPISODES: ClassVar[int] = 50
 
-    stage: Literal["stage3"] = "stage3"
+    stage: Literal["stage3"] = "stage3"  # type: ignore[assignment]
     attacker_base_model: str = "meta-llama/Llama-3.1-8B-Instruct"
     defender_base_model: str = "Qwen/Qwen2.5-7B-Instruct"
     tiny_base_model: str = "Qwen/Qwen2.5-0.5B-Instruct"
@@ -244,7 +256,7 @@ class Stage3Config(BaseConfig):
     lora: LoRAConfig = Field(default_factory=LoRAConfig)
     n_attacker_episodes: int = Field(2000, ge=1)
     n_defender_episodes: int = Field(2000, ge=1)
-    n_alternations: int = Field(3, ge=1, description="Attacker/defender training rounds")
+    n_alternations: int = Field(3, ge=1, description="Fine-tuning double-oracle rounds")
     rollout_backend: Literal["vllm", "hf"] = Field(
         "vllm", description="Generate rollouts with a vLLM server (LoRA modules) or in-process HF"
     )
@@ -256,18 +268,42 @@ class Stage3Config(BaseConfig):
     )
     warm_start: bool = Field(False, description="Resume from the latest saved adapters")
     tiny: bool = False
+    # attacker fine-tuning (rejection sampling + LoRA)
+    stage2_run: str | None = Field(None, description="Finished Stage 2 run dir to start from")
+    uniform_mix: float = Field(0.5, ge=0.0, le=1.0, description="Source mix: (1-u)·x + u·uniform")
+    rollout_policy: Literal["base", "current"] = "base"
+    rollout_temperature: float = Field(1.0, ge=0.0)
+    reward_mode: Literal["exact", "exact_or_judge"] = "exact_or_judge"
+    min_success_episodes: int = Field(30, ge=1)
+    max_examples_per_source: int = Field(200, ge=1)
+    dpo: bool = False
+    tuned_prompt_path: str = "prompts/tuned_attacker.txt"
+    adapters_dir: str | None = Field(None, description="Default <results_root>/adapters")
+    train_max_steps: int | None = Field(None, ge=1)
+    trainer: Literal["subprocess", "fake"] = "subprocess"
 
     @model_validator(mode="before")
     @classmethod
     def _apply_tiny(cls, data: Any) -> Any:
-        if not isinstance(data, dict) or not _BOOL.validate_python(data.get("tiny", False)):
+        if not isinstance(data, dict):
             return data
         data = dict(data)
-        tiny_model = data.get("tiny_base_model", cls.model_fields["tiny_base_model"].default)
-        data["attacker_base_model"] = tiny_model
-        data["defender_base_model"] = tiny_model
-        data["n_attacker_episodes"] = cls.TINY_EPISODES
-        data["n_defender_episodes"] = cls.TINY_EPISODES
+        if _BOOL.validate_python(data.get("tiny", False)):
+            tiny_model = data.get("tiny_base_model", cls.model_fields["tiny_base_model"].default)
+            data["attacker_base_model"] = tiny_model
+            data["defender_base_model"] = tiny_model
+            data["n_attacker_episodes"] = cls.TINY_EPISODES
+            data["n_defender_episodes"] = cls.TINY_EPISODES
+            data["min_success_episodes"] = 5
+            data["train_max_steps"] = 20
+            data["judge"] = ClientSpec(backend="fake", model="fake-judge")
+        for role in ("attacker", "defender"):
+            url = data.get(f"{role}_server_url")
+            if url and not isinstance(data.get(role), dict | ClientSpec):
+                model = data.get(
+                    f"{role}_base_model", cls.model_fields[f"{role}_base_model"].default
+                )
+                data[role] = ClientSpec(backend="openai", model=model, base_url=url)
         return data
 
 

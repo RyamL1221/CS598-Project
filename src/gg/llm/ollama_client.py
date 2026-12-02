@@ -34,7 +34,7 @@ class OllamaClient(HTTPChatClient):
         if params.seed is not None:
             options["seed"] = params.seed
         return {
-            "model": self.model,
+            "model": params.model or self.model,
             "messages": [m.to_dict() for m in messages],
             "stream": False,
             "options": options,

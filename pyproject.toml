@@ -35,6 +35,7 @@ serve = [
 ]
 dev = [
     "pytest",
+    "pytest-xdist",
     "nashpy",
     "ruff",
 ]

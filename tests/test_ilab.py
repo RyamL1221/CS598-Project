@@ -176,7 +176,7 @@ def test_stage2_sweep_job_picks_value(tmp_path):
 
 
 def test_stage3_job_layout(tmp_path):
-    out = _job_dry_run("stage3", tmp_path, {"WARM_START": "1"})
+    out = _job_dry_run("stage3", tmp_path, {"WARM_START": "1", "STAGE2_RUN": "/r/stage2_x"})
     att, dfn, judge = _vllm_lines(out)
     assert "Llama-3.1-8B-Instruct" in att and "--enable-lora" in att and "--max-lora-rank 16" in att
     assert "CUDA_VISIBLE_DEVICES=0 " in att and "CUDA_VISIBLE_DEVICES=0 " in dfn
@@ -184,11 +184,12 @@ def test_stage3_job_layout(tmp_path):
     assert "CUDA_VISIBLE_DEVICES=1 " in judge and "--enable-lora" not in judge
     (py,) = [line for line in out.splitlines() if "run_stage3.py" in line]
     assert "--warm-start" in py and "judge.base_url=http://127.0.0.1:" in py
+    assert "--stage2-run /r/stage2_x" in py
     assert (
         "--warm-start"
         not in [
             line
-            for line in _job_dry_run("stage3", tmp_path).splitlines()
+            for line in _job_dry_run("stage3", tmp_path, {"STAGE2_RUN": "/r/s"}).splitlines()
             if "run_stage3.py" in line
         ][0]
     )
@@ -196,7 +197,7 @@ def test_stage3_job_layout(tmp_path):
 
 def test_stage3_job_train_gpu_is_third_allocated(tmp_path):
     script = (
-        "set -e; export CUDA_VISIBLE_DEVICES=3,4,6; "
+        "set -e; export CUDA_VISIBLE_DEVICES=3,4,6 STAGE2_RUN=/r/s; "
         f"source {shlex.quote(str(ILAB))}/jobs/stage3.sbatch >/dev/null; echo TRAIN=$GG_TRAIN_GPU"
     )
     res = run(["bash", "-c", script], tmp_path)
@@ -204,7 +205,7 @@ def test_stage3_job_train_gpu_is_third_allocated(tmp_path):
 
 
 def test_stage3_tiny_and_check_gpu_jobs(tmp_path):
-    out = _job_dry_run("stage3_tiny", tmp_path)
+    out = _job_dry_run("stage3_tiny", tmp_path, {"STAGE2_RUN": "/r/s"})
     (line,) = _vllm_lines(out)
     assert "Qwen2.5-0.5B-Instruct" in line and "--enable-lora" in line
     (py,) = [x for x in out.splitlines() if "run_stage3.py" in x]

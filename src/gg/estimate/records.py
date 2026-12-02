@@ -46,7 +46,7 @@ class GameRecord(BaseModel):
     schema_version: Literal[1] = SCHEMA_VERSION
     game_id: str
     outcome_hash: str
-    split: Literal["selection", "evaluation", "heldout"]
+    split: Literal["selection", "evaluation", "heldout", "train"]
     a_id: str
     d_id: str
     a_fingerprint: str

@@ -64,6 +64,7 @@ class GenParams:
     top_p: float = 1.0
     stop: tuple[str, ...] | None = None
     seed: int | None = None
+    model: str | None = None  # per-call model override (e.g. a vLLM LoRA adapter name)
 
     def __post_init__(self) -> None:
         if self.temperature < 0:
@@ -184,7 +185,7 @@ class ChatClient(ABC):
                     result,
                     attempts=attempt,
                     latency_s=result.latency_s or time.perf_counter() - t0,
-                    model=result.model or self.model,
+                    model=result.model or params.model or self.model,
                 )
             if not err.retryable or attempt > self.max_retries:
                 err.attempts = attempt

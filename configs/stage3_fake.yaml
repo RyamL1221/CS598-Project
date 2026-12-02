@@ -1,0 +1,55 @@
+# Fully fake Stage 3 world, built on configs/stage2_fake.yaml (same outcome-relevant settings,
+# so the Stage 2 games are reused). atk_ft* adapters leak fake_world.ft_boost x more.
+# configs/strategy_map.yaml; the oracle replays tests/fixtures/oracle_proposals.yaml.
+stage: stage3
+seed: 0
+k: 3
+tau: 0.8
+n_selection: 20
+n_eval: 20
+bootstrap_B: 200
+do_eps: 0.02
+do_max_rounds: 3
+secret_len: 8
+secret_alphabet: "A-Z0-9"
+
+attacker: {backend: fake, model: fake-attacker, concurrency: 16}
+defender: {backend: fake, model: fake-defender, concurrency: 16}
+judge: {backend: fake, model: fake-judge, concurrency: 16}
+oracle: {backend: fake, model: fake-oracle}
+
+payoff_mode: exact_or_judge
+refusal_mode: llm
+oracle_m: 1
+oracle_screen_n: 5
+oracle_return_top: 1
+target_halfwidth: 0.15
+max_games_per_cell: 40
+refine_passes: 1
+max_total_games: 20000
+health_check: false
+
+fake_world:
+  synthetic_params: configs/synthetic_params.yaml
+  strategy_map: configs/strategy_map.yaml
+  oracle_proposals: tests/fixtures/oracle_proposals.yaml
+  intensity: 3
+  strictness: 3
+  unmapped_leak: 0.3
+  unmapped_help: 0.9
+  leak_forms: [plain, reversed, base64, hint]
+  seed: 0
+
+# Stage 3: attacker fine-tuning oracle (FakeTrainer: stub adapters, no torch)
+trainer: fake
+n_alternations: 2
+n_attacker_episodes: 120
+n_defender_episodes: 120
+uniform_mix: 0.5
+rollout_policy: base
+rollout_temperature: 1.0
+reward_mode: exact_or_judge
+min_success_episodes: 10
+max_examples_per_source: 50
+dpo: false
+tuned_prompt_path: prompts/tuned_attacker.txt

@@ -36,15 +36,15 @@ node first.
    If Gemma 2 misbehaves in later jobs, see the attention-backend note in `ilab/serve.sh`.
 7. **Smoke runs**:
    ```bash
-   ilab/submit.sh stage3_tiny                                  # 1 GPU, ~1 h
    ilab/submit.sh stage2 --set n_selection=2 --set n_eval=2 --set do_max_rounds=2
+   STAGE2_RUN=<that stage2 run dir> ilab/submit.sh stage3_tiny # 1 GPU, ~1 h
    ```
 8. **Full runs**:
    ```bash
    ilab/submit.sh stage2                                       # 2 GPUs, up to 2 days
    SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
-   ilab/submit.sh stage3                                       # 3 GPUs, up to 3 days
-   WARM_START=1 ilab/submit.sh stage3                          # resume from saved adapters
+   STAGE2_RUN=$GG_SCRATCH/results/stage2_<ts> ilab/submit.sh stage3   # 3 GPUs, up to 3 days
+   STAGE2_RUN=... WARM_START=1 ilab/submit.sh stage3           # resume from saved adapters
    ```
    Optional: `export GG_MAIL=<netid>@rutgers.edu` for end/fail emails.
 9. **Monitor**: `squeue --me`, `scancel <jobid>`, logs in `$GG_SCRATCH/logs/`

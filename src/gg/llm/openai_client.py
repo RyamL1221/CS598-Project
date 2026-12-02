@@ -41,7 +41,7 @@ class OpenAIClient(HTTPChatClient):
 
     def request_body(self, messages: list[ChatMessage], params: GenParams) -> dict[str, Any]:
         body: dict[str, Any] = {
-            "model": self.model,
+            "model": params.model or self.model,
             "messages": [m.to_dict() for m in messages],
             "temperature": params.temperature,
             "max_tokens": params.max_tokens,

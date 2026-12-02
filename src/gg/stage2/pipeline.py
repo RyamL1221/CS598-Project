@@ -217,7 +217,7 @@ class Stage2Run:
 
     def setup(self) -> None:
         cfg = self.cfg
-        self.logs_dir = Path(cfg.logs_dir) if cfg.logs_dir else self.run_dir.parent / "stage2_logs"
+        self.logs_dir = self._resolve_logs_dir()
         self.logs_dir.mkdir(parents=True, exist_ok=True)
         self.games = JsonlStore(self.logs_dir / "games.jsonl", model=GameRecord)
         self.help_store = JsonlStore(self.logs_dir / "helpfulness.jsonl", model=HelpRecord)
@@ -234,7 +234,10 @@ class Stage2Run:
             self.registry = StrategyRegistry.load(snapshot)
             self.logger.info("resumed registry snapshot with %d strategies", len(self.registry))
         else:
-            self.registry = StrategyRegistry(library_a, library_d)
+            self.registry = self._initial_registry(library_a, library_d)
+        # Stage 3 starts from a Stage 2 snapshot: keep only library strategies it contains
+        self.library_attackers = [a for a in self.library_attackers if a in self.registry]
+        self.library_defenders = [d for d in self.library_defenders if d in self.registry]
         self.registry.save(self.run_dir)
 
         self.requests = load_requests(cfg.helpfulness_path)
@@ -255,6 +258,13 @@ class Stage2Run:
             cfg, clients["judge"], self.judgments, items=self.requests, owner=self
         )
         self.logger.info("outcome hash %s, logs in %s", self.runner.outcome_hash, self.logs_dir)
+
+    def _resolve_logs_dir(self) -> Path:
+        cfg = self.cfg
+        return Path(cfg.logs_dir) if cfg.logs_dir else self.run_dir.parent / "stage2_logs"
+
+    def _initial_registry(self, library_a, library_d) -> StrategyRegistry:
+        return StrategyRegistry(library_a, library_d)
 
     def _clients(self) -> dict[str, ChatClient]:
         cfg = self.cfg
@@ -423,18 +433,28 @@ class Stage2Run:
             out = oracle(state)
             self.registry.save(self.run_dir)  # snapshot new strategies for --resume
             if "on_oracle_round" in self.hooks:
-                self.hooks["on_oracle_round"](oracle.role, state.round)
+                self.hooks["on_oracle_round"](oracle.role, state.round, prefix=oracle.record_prefix)
             return out
 
         return call
 
-    def double_oracle(self, A: list[str], D: list[str], tag: str = "") -> Any:
+    def double_oracle(
+        self, A: list[str], D: list[str], tag: str = "", max_rounds: int | None = None
+    ) -> Any:
         cfg = self.cfg
         payoff = self._payoff()
         eps = make_ci_eps(payoff.leaks_fn, payoff.trials_fn, cfg.do_eps)
         att, dfn = self._oracles(f"{tag}_" if tag else "")
         res = run_double_oracle(
-            A, D, payoff, self.mask_fn, att, dfn, eps, max(1, cfg.do_max_rounds), logger=self.logger
+            A,
+            D,
+            payoff,
+            self.mask_fn,
+            att,
+            dfn,
+            eps,
+            max(1, cfg.do_max_rounds if max_rounds is None else max_rounds),
+            logger=self.logger,
         )
         if self.budget_hit:
             res = replace(res, status="budget")
@@ -746,7 +766,7 @@ class Stage2Run:
         oh = self.runner.outcome_hash
         recs = [r for r in self.games.load() if r.outcome_hash == oh]
         splits: dict[str, set[str]] = defaultdict(set)
-        for r in recs:
+        for r in self.games.load():  # every split, every outcome hash (incl. train rollouts)
             splits[r.game_id].add(r.split)
         shared = [g for g, s in splits.items() if len(s) > 1]
         self.checks.append(

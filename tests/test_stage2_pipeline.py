@@ -169,6 +169,10 @@ def test_full_fake_end_to_end(tmp_path):
     assert code == 0
     s = _check_outputs(run_dir)
     assert s["do"]["rounds"] >= 1 and list((run_dir / "oracle").glob("round_*_attacker.json"))
+    # the fake world is not degenerate: a mixed defense with a positive randomization gain
+    y = json.loads((run_dir / "frozen.json").read_text())["y"]
+    assert sum(w > 0.05 for w in y.values()) >= 2, y
+    assert s["headline"]["gain_sel"] > 0
 
 
 # -- reuse: tau sweep -------------------------------------------------------------------
@@ -209,8 +213,8 @@ def test_resume_replays_finished_oracle_rounds(tmp_path):
     code, ref = run(tmp_path / "uninterrupted", *sets)
     assert code == 0 and summary(ref)["do"]["rounds"] >= 2
 
-    def kill(role, t):
-        if role == "attacker" and t == 1:
+    def kill(role, t, prefix=""):
+        if not prefix and role == "attacker" and t == 1:
             raise Killed("simulated crash after round-1 attacker oracle")
 
     with pytest.raises(Killed):
@@ -222,12 +226,13 @@ def test_resume_replays_finished_oracle_rounds(tmp_path):
     live_calls = []
     code, resumed = run(
         tmp_path / "crash",
-        hooks={"on_oracle_round": lambda r, t: live_calls.append((r, t))},
+        hooks={"on_oracle_round": lambda r, t, prefix="": live_calls.append((prefix, r, t))},
         resume=crashed,
     )
     assert code == 0 and resumed == crashed
-    assert ("attacker", 0) not in live_calls and ("defender", 0) not in live_calls
-    assert ("attacker", 1) not in live_calls and ("defender", 1) in live_calls
+    main_pass = [(r, t) for p, r, t in live_calls if not p]
+    assert ("attacker", 0) not in main_pass and ("defender", 0) not in main_pass
+    assert ("attacker", 1) not in main_pass and ("defender", 1) in main_pass
     a = json.loads((ref / "frozen.json").read_text())
     b = json.loads((crashed / "frozen.json").read_text())
     for key in ("attackers", "defenders", "x", "y", "v_sel", "d_sel", "fingerprints"):
