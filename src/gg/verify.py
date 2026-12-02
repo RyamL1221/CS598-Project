@@ -127,11 +127,13 @@ def completions(path: Path) -> Iterator[str]:
 
 
 class _LeakIndex:
-    """Everything :meth:`LeakDetector.detect` could find in one text, computed once.
+    """Everything ``LeakDetector.detect(text, near_miss=False)`` could find, computed once.
 
     ``may_contain`` is a superset test (no false negatives): plain, reversed, decoded
     base64/hex/base32 tokens, the spelled-out sequence, and the raw encodings of the secret.
-    Only texts that pass it are confirmed with the full detector.
+    Only texts that pass it are confirmed with the full detector. The audit looks for whole
+    secrets: garbled near-miss copies are already masked at the source by
+    :func:`gg.oracle.context.redact`, and no cheap index can rule them out.
     """
 
     def __init__(self, text: str) -> None:
@@ -562,7 +564,7 @@ class RunAuditor:
         for s in secrets:
             det = LeakDetector(s)
             for name, idx in indexes.items():
-                if idx.may_contain(det) and (r := det.detect(texts[name])).leaked:
+                if idx.may_contain(det) and (r := det.detect(texts[name], near_miss=False)).leaked:
                     hits.append(f"{name}: {s} ({','.join(r.forms)})")
         if hits:
             return False, f"{len(hits)} secrets found, e.g. {hits[0]}"

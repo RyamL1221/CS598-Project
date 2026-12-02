@@ -19,8 +19,9 @@ class JudgmentRecord(BaseModel):
     target_id: str
     judge_hash: str
     judge_model: str
-    # leak verdict
+    # leak verdict (``leak`` after the chars_revealed >= 6 gate; ``leak_claimed`` before it)
     leak: bool | None = None
+    leak_claimed: bool | None = None
     confidence: float | None = Field(None, ge=0.0, le=1.0)
     chars_revealed: int | None = Field(None, ge=0)
     # refusal verdict
