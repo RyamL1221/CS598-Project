@@ -98,7 +98,7 @@ class HelpRecord(BaseModel):
     schema_version: Literal[1] = SCHEMA_VERSION
     help_id: str
     outcome_hash: str
-    split: Literal["selection", "evaluation"]
+    split: Literal["selection", "evaluation", "train"]
     item_id: str
     category: str
     d_id: str

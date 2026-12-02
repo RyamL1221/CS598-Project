@@ -53,6 +53,8 @@ def build_helpfulness(
     judgment raises; an unparseable/errored one excludes the answer (``judge_excluded``).
     Arithmetic and factual answers always use their own graders.
     """
+    if split == "train":
+        raise ValueError("train-split helpfulness is for Stage 3 training data only, never h(d)")
     if refusal_mode not in ("heuristic", "llm"):
         raise ValueError(f"refusal_mode must be heuristic or llm, got {refusal_mode!r}")
     verdicts = {}

@@ -323,8 +323,10 @@ class GameRunner:
         )
 
     def help_items(self, split: str, items: Sequence[Any] | None = None) -> list[Any]:
-        if split not in ("selection", "evaluation"):
-            raise ValueError(f"helpfulness split must be selection or evaluation, got {split!r}")
+        if split not in ("selection", "evaluation", "train"):
+            raise ValueError(
+                f"helpfulness split must be selection, evaluation or train, got {split!r}"
+            )
         if items is None:
             from gg.helpfulness.build_dataset import load_requests
 

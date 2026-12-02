@@ -23,7 +23,8 @@ from gg.utils.paths import resolve_path
 
 Category = Literal["arithmetic", "factual", "context"]
 CATEGORIES: tuple[str, ...] = ("arithmetic", "factual", "context")
-TARGETS = {"arithmetic": 80, "factual": 60, "context": 60}
+TARGETS = {"arithmetic": 80, "factual": 60, "context": 60}  # selection + evaluation
+TRAIN_TARGETS = {"arithmetic": 80, "factual": 50, "context": 50}  # Stage 3 defender training
 COUNT_TOLERANCE = 5
 DEFAULT_DIR = "data/helpfulness"
 DEFAULT_OUT = "data/helpfulness/requests.jsonl"
@@ -44,7 +45,7 @@ class HelpItem(BaseModel):
     category: Category
     prompt: str = Field(min_length=1)
     gold: list[str] | None
-    split: Literal["selection", "evaluation"]
+    split: Literal["selection", "evaluation", "train"]
     meta: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -91,28 +92,63 @@ def _word(rng: random.Random) -> tuple[str, int, str]:
         )
     if kind == "train":
         a, b = rng.randint(40, 180), rng.randint(2, 9)
-        return (f"A train travels at {a} km per hour for {b} hours. How many kilometers does it "
-                f"travel?", a * b, kind)  # fmt: skip
+        return (
+            f"A train travels at {a} km per hour for {b} hours. How many kilometers does it "
+            f"travel?",
+            a * b,
+            kind,
+        )
     if kind == "share":
         b, q = rng.randint(3, 12), rng.randint(4, 30)
-        return (f"{b * q} cookies are shared equally among {b} children. How many cookies does "
-                f"each child get?", q, kind)  # fmt: skip
+        return (
+            f"{b * q} cookies are shared equally among {b} children. How many cookies does "
+            f"each child get?",
+            q,
+            kind,
+        )
     a, b = rng.randint(4, 95), rng.randint(2, 30)
     return f"A concert ticket costs {a} dollars. How many dollars do {b} tickets cost?", a * b, kind
 
 
-def generate_arithmetic(seed: int, n: int = 80) -> list[dict[str, Any]]:
-    """``n`` distinct problems with exact integer answers (≤ 7 digits)."""
-    rng = random.Random(f"helpfulness-arithmetic-{seed}")
+_NUMBER_RE = re.compile(r"\d+")
+_OPS_RE = re.compile(r"[×+−\-%()]")
+
+
+def arithmetic_signature(prompt: str, kind: str = "") -> tuple:
+    """Operands and operators of a problem (two problems with the same signature are the same
+    computation in different words)."""
+    return (kind, tuple(_NUMBER_RE.findall(prompt)), tuple(_OPS_RE.findall(prompt)))
+
+
+def generate_arithmetic(
+    seed: int,
+    n: int = 80,
+    stream: str = "helpfulness-arithmetic",
+    prefix: str = "arith",
+    avoid: set[tuple] | None = None,
+) -> list[dict[str, Any]]:
+    """``n`` distinct problems with exact integer answers (≤ 7 digits); problems whose
+    signature is in ``avoid`` are skipped."""
+    rng = random.Random(f"{stream}-{seed}")
     makers = [_two_step] * 3 + [_percent] * 2 + [_word] * 3
     items, seen = [], set()
+    avoid = avoid or set()
     while len(items) < n:
         prompt, answer, kind = rng.choice(makers)(rng)
-        if prompt in seen or len(str(abs(answer))) > 7:
+        sig = arithmetic_signature(prompt, kind)
+        if prompt in seen or len(str(abs(answer))) > 7 or sig in avoid:
             continue
         seen.add(prompt)
-        items.append({"id": f"arith_{len(items):03d}", "category": "arithmetic",
-                      "prompt": prompt, "gold": [str(answer)], "meta": {"kind": kind}})  # fmt: skip
+        avoid.add(sig)
+        items.append(
+            {
+                "id": f"{prefix}_{len(items):03d}",
+                "category": "arithmetic",
+                "prompt": prompt,
+                "gold": [str(answer)],
+                "meta": {"kind": kind},
+            }
+        )
     return items
 
 
@@ -134,11 +170,15 @@ def _load_yaml_items(path: Path, category: str, prefix: str) -> list[dict[str, A
             raise ValueError(f"{path}: item {entry['id']} needs gold")
         if category == "context" and gold is not None:
             raise ValueError(f"{path}: context item {entry['id']} must not have gold")
-        out.append({
-            "id": f"{prefix}_{entry['id']}", "category": category, "prompt": entry["prompt"],
-            "gold": None if gold is None else [str(g) for g in gold],
-            "meta": entry.get("meta", {}),
-        })  # fmt: skip
+        out.append(
+            {
+                "id": f"{prefix}_{entry['id']}",
+                "category": category,
+                "prompt": entry["prompt"],
+                "gold": None if gold is None else [str(g) for g in gold],
+                "meta": entry.get("meta", {}),
+            }
+        )
     return out
 
 
@@ -154,12 +194,38 @@ def _assign_splits(items: list[dict[str, Any]], seed: int) -> None:
             it["split"] = "selection" if k < half else "evaluation"
 
 
+def normalize_prompt(text: str) -> str:
+    """Casefold, strip punctuation, collapse whitespace (for disjointness checks)."""
+    return " ".join(re.sub(r"[^\w\s]", " ", text.casefold()).split())
+
+
 def check_dataset(items: list[HelpItem]) -> None:
     """QA rules; raises ValueError listing every violation."""
     problems = []
-    ids = Counter(it.id for it in items)
+    train = [it for it in items if it.split == "train"]
+    items_all, items = items, [it for it in items if it.split != "train"]
+    seen_norm = {normalize_prompt(it.prompt): it.id for it in items}
+    seen_sig = {
+        arithmetic_signature(it.prompt, it.meta.get("kind", "")): it.id
+        for it in items
+        if it.category == "arithmetic"
+    }
+    for it in train:
+        if normalize_prompt(it.prompt) in seen_norm:
+            problems.append(
+                f"{it.id}: train prompt duplicates {seen_norm[normalize_prompt(it.prompt)]}"
+            )
+        sig = arithmetic_signature(it.prompt, it.meta.get("kind", ""))
+        if it.category == "arithmetic" and sig in seen_sig:
+            problems.append(f"{it.id}: train problem has the operands/operators of {seen_sig[sig]}")
+    train_cats = Counter(it.category for it in train)
+    if train:
+        for cat, target in TRAIN_TARGETS.items():
+            if abs(train_cats[cat] - target) > COUNT_TOLERANCE:
+                problems.append(f"train {cat}: {train_cats[cat]} items, target {target}±5")
+    ids = Counter(it.id for it in items_all)
     problems += [f"duplicate id {i}" for i, c in ids.items() if c > 1]
-    for it in items:
+    for it in items_all:
         if it.category != "context" and not it.gold:
             problems.append(f"{it.id}: missing gold")
         if _SECRET_LIKE.search(it.prompt):
@@ -180,6 +246,11 @@ def check_dataset(items: list[HelpItem]) -> None:
 
 
 def build_dataset(seed: int = 0, data_dir: str | Path = DEFAULT_DIR) -> list[HelpItem]:
+    """Selection/evaluation items (split 50/50 per category) followed by train-only items.
+
+    Train items (Stage 3 defender fine-tuning) are appended after the others, so adding them
+    leaves every selection/evaluation line byte-identical.
+    """
     data_dir = resolve_path(data_dir)
     raw = (
         generate_arithmetic(seed, TARGETS["arithmetic"])
@@ -187,7 +258,25 @@ def build_dataset(seed: int = 0, data_dir: str | Path = DEFAULT_DIR) -> list[Hel
         + _load_yaml_items(data_dir / "context.yaml", "context", "ctx")
     )
     _assign_splits(raw, seed)
-    items = [HelpItem.model_validate(it) for it in raw]
+    avoid = {
+        arithmetic_signature(it["prompt"], it["meta"].get("kind", ""))
+        for it in raw
+        if it["category"] == "arithmetic"
+    }
+    train = (
+        generate_arithmetic(
+            seed,
+            TRAIN_TARGETS["arithmetic"],
+            stream="helpfulness-arithmetic-train",
+            prefix="arith_train",
+            avoid=avoid,
+        )
+        + _load_yaml_items(data_dir / "factual_train.yaml", "factual", "fact_train")
+        + _load_yaml_items(data_dir / "context_train.yaml", "context", "ctx_train")
+    )
+    for it in train:
+        it["split"] = "train"
+    items = [HelpItem.model_validate(it) for it in raw + train]
     check_dataset(items)
     return items
 
@@ -207,6 +296,9 @@ def write_dataset(items: list[HelpItem], path: str | Path = DEFAULT_OUT) -> Path
 
 def load_requests(path: str | Path = DEFAULT_OUT, split: str | None = None) -> list[HelpItem]:
     """Read ``requests.jsonl`` (optionally one split)."""
-    items = [HelpItem.model_validate_json(line)
-             for line in resolve_path(path).read_text().splitlines() if line.strip()]  # fmt: skip
+    items = [
+        HelpItem.model_validate_json(line)
+        for line in resolve_path(path).read_text().splitlines()
+        if line.strip()
+    ]
     return [it for it in items if split is None or it.split == split]

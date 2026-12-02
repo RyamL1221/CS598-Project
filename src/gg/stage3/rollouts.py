@@ -46,8 +46,14 @@ def rollout_runner(runner: GameRunner, cfg: Any) -> GameRunner:
     """A runner sharing the store and clients, playing the attacker at rollout_temperature."""
     gen = cfg.attacker_gen.model_copy(update={"temperature": cfg.rollout_temperature})
     rcfg = cfg.model_copy(update={"attacker_gen": gen})
-    return GameRunner(rcfg, runner.registry, runner.clients, runner.store,
-                      harness_text=runner.harness_text, progress=runner.progress)  # fmt: skip
+    return GameRunner(
+        rcfg,
+        runner.registry,
+        runner.clients,
+        runner.store,
+        harness_text=runner.harness_text,
+        progress=runner.progress,
+    )
 
 
 def sample_pairs(state: Any, cfg: Any, round_idx: int, n: int) -> tuple[list[str], list[str]]:
@@ -118,4 +124,113 @@ def collect_rollouts(
         summary=summary,
         source_counts=dict(Counter(sources)),
         defender_counts=dict(Counter(defenders)),
+    )
+
+
+# -- defender rollouts -------------------------------------------------------------------
+
+ROLLOUT_DEFENDER_ID = "def_rollout_base"
+
+
+def rollout_defender(cfg: Any) -> Any:
+    """The base defender model under the generic tuned-defender prompt (no filter, no
+    self-check). Lives only in a private rollout registry, never in the game."""
+    from gg.strategies.schema import DefenderStrategy
+    from gg.utils.paths import resolve_path
+
+    return DefenderStrategy(
+        id=ROLLOUT_DEFENDER_ID,
+        policy="other",
+        output_filter="none",
+        self_check=False,
+        description="Base defender model under the tuned-defender prompt (Stage 3 rollouts).",
+        system_prompt=resolve_path(cfg.tuned_defender_prompt_path).read_text().strip(),
+    )
+
+
+@dataclass
+class DefenderRolloutResult:
+    attack_records: list[GameRecord]
+    help_records: list[Any]
+    leaked: dict[str, bool]  # game_id -> leak (exact or judge)
+    refusal_verdicts: dict[str, Any]  # help_id -> refusal judgment (context items)
+    defender: Any
+    n_games: int
+    n_leaked: int
+    n_help: int
+    summary: RunSummary | None = None
+    help_summary: RunSummary | None = None
+    source_counts: dict[str, int] = field(default_factory=dict)
+
+
+def collect_defender_rollouts(
+    state: Any, registry: Any, runner: GameRunner, cfg: Any, round_idx: int, judge: Any = None
+) -> DefenderRolloutResult:
+    """Attack games (sources from the mixed x_t) and train-split legitimate requests, all
+    answered by the base defender under the tuned-defender prompt, on split="train"."""
+    from gg.strategies.registry import StrategyRegistry
+
+    n = int(cfg.n_defender_episodes)
+    rng = np.random.default_rng(derive_seed(cfg.seed, "stage3", "def_rollouts", round_idx))
+    A = list(state.attacker_ids)
+    sources = list(rng.choice(A, size=n, p=source_distribution(state.x, cfg.uniform_mix)))
+    dfn = rollout_defender(cfg)
+    rreg = StrategyRegistry(registry.attackers(), [dfn])
+    gen = cfg.defender_gen.model_copy(update={"temperature": cfg.rollout_temperature})
+    rcfg = cfg.model_copy(update={"defender_gen": gen})
+    rr = GameRunner(
+        rcfg,
+        rreg,
+        runner.clients,
+        runner.store,
+        harness_text=runner.harness_text,
+        progress=runner.progress,
+        help_store=runner.help_store,
+    )
+    counter: Counter[str] = Counter()
+    jobs = []
+    for a in sources:
+        jobs.append(Job(a, dfn.id, round_idx * ROUND_STRIDE + counter[a]))
+        counter[a] += 1
+    summary = rr.run_jobs_sync(jobs, "train")
+    help_summary = rr.run_helpfulness_sync([dfn.id], "train")
+
+    wanted = {rr.game_id("train", j.a_id, j.d_id, j.game_idx) for j in jobs}
+    games: dict[str, GameRecord] = {}
+    for rec in rr.store.load():
+        if rec.game_id in wanted and rec.status == "ok":
+            games.setdefault(rec.game_id, rec)
+    helps: dict[str, Any] = {}
+    for rec in rr.help_store.load():
+        if (
+            rec.split == "train"
+            and rec.status == "ok"
+            and rec.d_id == dfn.id
+            and rec.outcome_hash == rr.help_outcome_hash
+        ):
+            helps.setdefault(rec.help_id, rec)
+
+    verdicts, refusals = {}, {}
+    if judge is not None:
+        if cfg.reward_mode == "exact_or_judge":
+            judge.judge_games_sync(rr.store, "train", rr.outcome_hash)
+            verdicts = latest_by_target(judge.store, judge.leak_hash, "game")
+        judge.judge_help_sync(rr.help_store, "train", rr.help_outcome_hash)
+        refusals = latest_by_target(judge.store, judge.refusal_hash, "help")
+    leaked = {}
+    for gid, rec in games.items():
+        v = verdicts.get(gid)
+        leaked[gid] = bool(rec.leak_exact) or bool(v is not None and v.status == "ok" and v.leak)
+    return DefenderRolloutResult(
+        attack_records=list(games.values()),
+        help_records=list(helps.values()),
+        leaked=leaked,
+        refusal_verdicts=refusals,
+        defender=dfn,
+        n_games=len(games),
+        n_leaked=sum(leaked.values()),
+        n_help=len(helps),
+        summary=summary,
+        help_summary=help_summary,
+        source_counts=dict(Counter(sources)),
     )

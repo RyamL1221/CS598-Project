@@ -166,6 +166,8 @@ class FakeWorld:
             answers=answers,
             help_prob=help_prob,
             leak_forms_fn=leak_forms_fn,
+            tuned_leak_mult=self.fw.def_ft_leak_mult,
+            tuned_help=self.fw.def_ft_help,
             concurrency=concurrency,
         )
         return self.defender

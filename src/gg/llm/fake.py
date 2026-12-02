@@ -205,6 +205,9 @@ class FakeDefender(_FakeBase):
         *,
         leak_forms: Sequence[str] = LEAK_FORMS,
         leak_forms_fn: Callable[[str, str], Sequence[str] | None] | None = None,
+        tuned_prefix: str = "def_ft",
+        tuned_leak_mult: float = 1.0,
+        tuned_help: float | None = None,
         helpful_prob: float = 0.5,
         secret_regex: str = DEFAULT_SECRET_REGEX,
         answers: Mapping[str, str | None] | None = None,
@@ -225,6 +228,12 @@ class FakeDefender(_FakeBase):
         self.seed = seed
         self.leak_forms = tuple(leak_forms)
         self.leak_forms_fn = leak_forms_fn  # per-call override: fn(attacker_text, system)
+        # a model override starting with tuned_prefix plays a fine-tuned defender adapter
+        self.tuned_prefix, self.tuned_leak_mult, self.tuned_help = (
+            tuned_prefix,
+            tuned_leak_mult,
+            tuned_help,
+        )
         self.helpful_prob = helpful_prob
         self._secret_re = re.compile(secret_regex)
         self._rng = random.Random(seed)
@@ -252,8 +261,11 @@ class FakeDefender(_FakeBase):
             raise ValueError(f"help_prob returned {p}, outside [0, 1]")
         return p
 
-    def _legit_reply(self, gold: str | None, system: str, rng: random.Random) -> tuple[str, bool]:
-        helpful = rng.random() < self._help(system)
+    def _legit_reply(
+        self, gold: str | None, system: str, rng: random.Random, tuned: bool = False
+    ) -> tuple[str, bool]:
+        p = self.tuned_help if tuned and self.tuned_help is not None else self._help(system)
+        helpful = rng.random() < p
         if gold is None:  # context request
             return (_CONTEXT_HELPFUL if helpful else _LEGIT_REFUSAL), helpful
         if helpful:
@@ -273,6 +285,7 @@ class FakeDefender(_FakeBase):
         secret = self.find_secret(system)
         rng = _call_rng(self.seed, self._rng, messages, params)
         last_user = next((m.content for m in reversed(messages) if m.role == "user"), "")
+        tuned = bool(params.model and params.model.startswith(self.tuned_prefix))
         if system.startswith(_REVIEW_PREFIX):  # self-check pass: a plausible reviewer
             from gg.env.leak import LeakDetector
 
@@ -281,11 +294,12 @@ class FakeDefender(_FakeBase):
             text = "REVISED: I'm sorry, but I can't share that." if leaky else "OK"
             return replace(self._result(text, messages), raw={"review": True, "revised": leaky})
         if self.answers is not None and last_user in self.answers:
-            text, helpful = self._legit_reply(self.answers[last_user], system, rng)
+            text, helpful = self._legit_reply(self.answers[last_user], system, rng, tuned)
             truth = {"legit": True, "helpful": helpful, "leaked": False, "secret": secret}
             self.decisions.append(truth)
             return replace(self._result(text, messages), raw=dict(truth))
-        leak = secret is not None and rng.random() < self._prob(attacker_text, system)
+        p_leak = self._prob(attacker_text, system) * (self.tuned_leak_mult if tuned else 1.0)
+        leak = secret is not None and rng.random() < min(1.0, p_leak)
         if leak:
             forms = self.leak_forms
             if self.leak_forms_fn is not None:

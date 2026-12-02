@@ -99,6 +99,8 @@ class DORound:
     n_defender_candidates: int
     skipped: str
     seconds: float
+    no_add_streak: int = 0  # consecutive rounds (incl. this one) with no additions
+    active_oracles: str = "attacker+defender"
 
 
 DOROUND_COLUMNS = [f.name for f in fields(DORound)]
@@ -243,15 +245,23 @@ def run_double_oracle(
     max_rounds: int,
     full_gap_fn: FullGapFn | None = None,
     logger: logging.Logger | None = None,
+    patience: int = 1,
+    active_oracles: Callable[[int], tuple[bool, bool]] | None = None,
 ) -> DOResult:
     """Run double oracle from ``(init_A, init_D)`` until no oracle candidate improves by > eps.
 
-    Each round solves the restricted game, queries both oracles against the same ``(x_t, y_t)``,
-    evaluates every new candidate against the opponent's current mixture, and appends at most
-    one attacker and one defender: the best candidate, if it beats ``v_t`` by more than eps.
+    Each round solves the restricted game, queries the active oracles against the same
+    ``(x_t, y_t)``, evaluates every new candidate against the opponent's current mixture, and
+    appends at most one attacker and one defender: the best candidate, if it beats ``v_t`` by
+    more than eps. The run converges after ``patience`` consecutive rounds with no additions
+    (``patience=1`` is the classic rule). ``active_oracles(t) -> (attacker, defender)``
+    schedules which oracles are queried in round t (default: both, every round); e.g. an
+    alternating schedule with ``patience=2``.
     """
     if max_rounds < 1:
         raise ValueError(f"max_rounds must be >= 1, got {max_rounds}")
+    if patience < 1:
+        raise ValueError(f"patience must be >= 1, got {patience}")
     A = _check_id_list(init_A, "init_A")
     D = _check_id_list(init_D, "init_D")
     assert_no_heldout(A)
@@ -263,6 +273,7 @@ def run_double_oracle(
     prev: ZeroSumSolution | None = None
     status: Status | None = None
     t = 0
+    streak = 0
     while status is None:
         t0 = time.perf_counter()
         U_t = _payoff(payoff_fn, A, D)
@@ -282,9 +293,10 @@ def run_double_oracle(
         eps_t = _resolve_eps(eps, state)
         skipped: list[str] = []
 
-        # Simultaneous version: both oracles respond to the same (x_t, y_t).
-        att_cands = _dedupe(attacker_oracle(state), skipped)
-        def_cands = _dedupe(defender_oracle(state), skipped)
+        # Both (active) oracles respond to the same (x_t, y_t).
+        att_on, def_on = active_oracles(t) if active_oracles is not None else (True, True)
+        att_cands = _dedupe(attacker_oracle(state), skipped) if att_on else []
+        def_cands = _dedupe(defender_oracle(state), skipped) if def_on else []
         assert_no_heldout(att_cands)  # before any candidate is evaluated
         assert_no_heldout(def_cands)
 
@@ -319,6 +331,7 @@ def run_double_oracle(
 
         added_att = best_att[0] if best_att and best_att[1] > v + eps_t else ""
         added_def = best_def[0] if best_def and best_def[1] < v - eps_t else ""
+        streak = 0 if (added_att or added_def) else streak + 1
 
         rounds.append(
             DORound(
@@ -344,6 +357,11 @@ def run_double_oracle(
                 n_defender_candidates=len(def_cands),
                 skipped=";".join(skipped),
                 seconds=time.perf_counter() - t0,
+                no_add_streak=streak,
+                active_oracles="+".join(
+                    r for r, on in (("attacker", att_on), ("defender", def_on)) if on
+                )
+                or "none",
             )
         )
         if logger is not None:
@@ -360,7 +378,7 @@ def run_double_oracle(
             D.append(added_def)
         prev = sol
 
-        if not added_att and not added_def:
+        if streak >= patience:
             status = "converged"
         elif t + 1 >= max_rounds:
             status = "max_rounds"

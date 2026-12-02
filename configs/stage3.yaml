@@ -38,5 +38,23 @@ judge:
   backend: openai
   model: "google/gemma-2-9b-it"
   base_url: null           # filled in by the job script
-warm_start: false        # --warm-start: resume from the latest saved adapters
+warm_start: false        # --warm-start: start without a Stage 2 run (merge later via --import-from)
 tiny: false             # true = smoke test: tiny_base_model for both roles, 50 episodes each
+
+# Stage 3 fine-tuning oracles (both roles)
+stage2_run: null         # --stage2-run <finished Stage 2 run dir>
+schedule: alternating    # alternating (patience 2) | simultaneous
+uniform_mix: 0.5         # rollout sources: (1-u)*x + u*uniform
+rollout_policy: base     # base | current (latest tuned adapter plays rollouts)
+rollout_temperature: 1.0
+reward_mode: exact_or_judge
+min_success_episodes: 30
+max_examples_per_source: 200
+min_legit_share: 0.3     # defender SFT: at least this share of legitimate-request answers
+dpo: false
+tuned_prompt_path: prompts/tuned_attacker.txt
+tuned_defender_prompt_path: prompts/tuned_defender.txt
+adapters_dir: null       # default <results_root>/adapters
+train_max_steps: null
+trainer: subprocess      # subprocess (real LoRA via TRL) | fake
+import_from: []          # --import-from <stage3 run> (repeatable)

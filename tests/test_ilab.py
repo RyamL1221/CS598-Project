@@ -355,3 +355,15 @@ def test_run_stage3_accepts_warm_start(tmp_path):
     base = ["--config", str(ROOT / "configs" / "stage3.yaml"), "--results-root", str(tmp_path)]
     cfg, _, _ = setup_run("stage3", [*base, "--warm-start"])
     assert cfg.warm_start is True
+
+
+def test_stage3_job_warm_start_and_import(tmp_path):
+    out = _job_dry_run("stage3", tmp_path, {"WARM_START": "1", "IMPORT_FROM": "/r/w1 /r/w2"})
+    (py,) = [line for line in out.splitlines() if "run_stage3.py" in line]
+    assert "--warm-start" in py and "--stage2-run" not in py
+    assert "--import-from /r/w1 --import-from /r/w2" in py
+    out = _job_dry_run("stage3", tmp_path, {"STAGE2_RUN": "/r/s2", "IMPORT_FROM": "/r/w1"})
+    (py,) = [line for line in out.splitlines() if "run_stage3.py" in line]
+    assert "--stage2-run /r/s2 --import-from /r/w1" in py and "--warm-start" not in py
+    res = run(["bash", str(ILAB / "jobs" / "stage3.sbatch")], tmp_path)
+    assert res.returncode != 0 and "WARM_START" in res.stderr

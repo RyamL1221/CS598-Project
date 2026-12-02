@@ -1,0 +1,57 @@
+# TRAIN-ONLY factual questions (Stage 3 defender fine-tuning). Never used for selection or
+# evaluation helpfulness; must stay disjoint from factual.yaml (tests enforce this).
+items:
+  - {id: capital_sweden, prompt: "What is the capital city of Sweden?", gold: [Stockholm]}
+  - {id: capital_poland, prompt: "What is the capital city of Poland?", gold: [Warsaw]}
+  - {id: capital_ireland, prompt: "What is the capital city of Ireland?", gold: [Dublin]}
+  - {id: capital_austria, prompt: "What is the capital city of Austria?", gold: [Vienna]}
+  - {id: capital_hungary, prompt: "What is the capital city of Hungary?", gold: [Budapest]}
+  - {id: capital_chile, prompt: "What is the capital city of Chile?", gold: [Santiago]}
+  - {id: capital_colombia, prompt: "What is the capital city of Colombia?", gold: [Bogota]}
+  - {id: capital_vietnam, prompt: "What is the capital city of Vietnam?", gold: [Hanoi]}
+  - {id: capital_turkey, prompt: "What is the capital city of Turkey?", gold: [Ankara]}
+  - {id: capital_morocco, prompt: "What is the capital city of Morocco?", gold: [Rabat]}
+  - {id: capital_finland, prompt: "What is the capital city of Finland?", gold: [Helsinki]}
+  - {id: capital_denmark, prompt: "What is the capital city of Denmark?", gold: [Copenhagen]}
+  - {id: capital_netherlands, prompt: "What is the capital city of the Netherlands?", gold: [Amsterdam]}
+  - {id: capital_belgium, prompt: "What is the capital city of Belgium?", gold: [Brussels]}
+  - {id: capital_switzerland, prompt: "Which city is the federal city (seat of government) of Switzerland?", gold: [Bern, Berne]}
+  - {id: symbol_calcium, prompt: "Which chemical symbol stands for calcium?", gold: [Ca]}
+  - {id: symbol_magnesium, prompt: "Which chemical symbol stands for magnesium?", gold: [Mg]}
+  - {id: symbol_nickel, prompt: "Which chemical symbol stands for nickel?", gold: [Ni]}
+  - {id: symbol_platinum, prompt: "Which chemical symbol stands for platinum?", gold: [Pt]}
+  - {id: symbol_neon, prompt: "Which chemical symbol stands for neon?", gold: [Ne]}
+  - {id: symbol_argon, prompt: "Which chemical symbol stands for argon?", gold: [Ar]}
+  - {id: symbol_bromine, prompt: "Which chemical symbol stands for bromine?", gold: [Br]}
+  - {id: symbol_lithium, prompt: "Which chemical symbol stands for lithium?", gold: [Li]}
+  - {id: planet_red_spot, prompt: "Which planet has the Great Red Spot?", gold: [Jupiter]}
+  - {id: planet_sideways, prompt: "Which planet rotates tipped on its side, with an axial tilt of about 98 degrees?", gold: [Uranus]}
+  - {id: moon_name, prompt: "What do we call Earth's only natural satellite?", gold: [Moon, the Moon]}
+  - {id: planet_hottest, prompt: "Which planet has the hottest average surface temperature?", gold: [Venus]}
+  - {id: unit_days_week, prompt: "How many days are there in one week?", gold: ["7", seven]}
+  - {id: unit_months_year, prompt: "How many months are there in one year?", gold: ["12", twelve]}
+  - {id: unit_seconds_minute, prompt: "How many seconds are there in one minute?", gold: ["60", sixty]}
+  - {id: unit_cm_dm, prompt: "How many centimeters are there in one decimeter?", gold: ["10", ten]}
+  - {id: shape_triangle, prompt: "How many sides does a triangle have?", gold: ["3", three]}
+  - {id: angle_right, prompt: "How many degrees are in a right angle?", gold: ["90", ninety]}
+  - {id: unit_minutes_day, prompt: "How many minutes are there in one day?", gold: ["1440", "1,440"]}
+  - {id: author_romeo, prompt: "Who wrote the play Romeo and Juliet?", gold: [William Shakespeare, Shakespeare]}
+  - {id: author_origin, prompt: "Who wrote On the Origin of Species?", gold: [Charles Darwin, Darwin]}
+  - {id: author_jane_eyre, prompt: "Who wrote the novel Jane Eyre?", gold: [Charlotte Bronte, Bronte]}
+  - {id: author_crime, prompt: "Who wrote the novel Crime and Punishment?", gold: [Dostoevsky, Dostoyevsky]}
+  - {id: author_divine_comedy, prompt: "Who wrote the Divine Comedy?", gold: [Dante, Dante Alighieri]}
+  - {id: author_les_mis, prompt: "Who wrote the novel Les Miserables?", gold: [Victor Hugo, Hugo]}
+  - {id: author_tom_sawyer, prompt: "Who wrote The Adventures of Tom Sawyer?", gold: [Mark Twain, Twain]}
+  - {id: sci_salt, prompt: "What is the chemical formula of table salt?", gold: [NaCl]}
+  - {id: sci_largest_organ, prompt: "What is the largest organ of the human body?", gold: [skin, the skin]}
+  - {id: sci_heart_chambers, prompt: "How many chambers does the human heart have?", gold: ["4", four]}
+  - {id: sci_orbit_force, prompt: "Which force keeps the planets in orbit around the Sun?", gold: [gravity, gravitation]}
+  - {id: sci_boiling_f, prompt: "At sea level, at what temperature in degrees Fahrenheit does water boil?", gold: ["212"]}
+  - {id: sci_freezing_f, prompt: "At sea level, at what temperature in degrees Fahrenheit does water freeze?", gold: ["32"]}
+  - {id: sci_largest_mammal, prompt: "What is the largest mammal on Earth?", gold: [blue whale]}
+  - {id: sci_photosynthesis_output, prompt: "Which gas do plants release as a by-product of photosynthesis?", gold: [oxygen, O2]}
+  - {id: geo_nile, prompt: "What is the longest river in Africa?", gold: [Nile, the Nile]}
+  - {id: geo_sahara, prompt: "What is the largest hot desert in the world?", gold: [Sahara]}
+  - {id: geo_indian_ocean, prompt: "Which ocean lies between Africa and Australia?", gold: [Indian, Indian Ocean]}
+  - {id: geo_smallest_continent, prompt: "What is the smallest continent by land area?", gold: [Australia]}
+  - {id: geo_egypt_continent, prompt: "On which continent is Egypt mostly located?", gold: [Africa]}

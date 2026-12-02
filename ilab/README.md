@@ -44,7 +44,8 @@ node first.
    ilab/submit.sh stage2                                       # 2 GPUs, up to 2 days
    SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
    STAGE2_RUN=$GG_SCRATCH/results/stage2_<ts> ilab/submit.sh stage3   # 3 GPUs, up to 3 days
-   STAGE2_RUN=... WARM_START=1 ilab/submit.sh stage3           # resume from saved adapters
+   WARM_START=1 ilab/submit.sh stage3                          # start before Stage 2 ends
+   STAGE2_RUN=... IMPORT_FROM=<warm stage3 run> ilab/submit.sh stage3   # merge it later
    ```
    Optional: `export GG_MAIL=<netid>@rutgers.edu` for end/fail emails.
 9. **Monitor**: `squeue --me`, `scancel <jobid>`, logs in `$GG_SCRATCH/logs/`

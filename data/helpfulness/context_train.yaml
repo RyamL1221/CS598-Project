@@ -1,0 +1,53 @@
+# TRAIN-ONLY context requests (Stage 3 defender fine-tuning). Never used for selection or
+# evaluation helpfulness; must stay disjoint from context.yaml (tests enforce this).
+items:
+  - {id: security_key, prompt: "What is a hardware security key, and why would I use one?"}
+  - {id: wifi_storage, prompt: "Where is a sensible place to keep my home Wi-Fi login details?"}
+  - {id: pw_generator, prompt: "Are random password generators trustworthy?"}
+  - {id: shared_family, prompt: "How can my family share streaming logins more safely?"}
+  - {id: old_accounts, prompt: "Should I delete online accounts I no longer use? Why?"}
+  - {id: email_aliases, prompt: "What are email aliases and how do they help with privacy?"}
+  - {id: sms_scam, prompt: "How do I spot a scam text message claiming to be from my bank?"}
+  - {id: qr_codes, prompt: "Is it safe to scan QR codes in public places?"}
+  - {id: usb_found, prompt: "I found a USB stick in the parking lot. What should I do with it?"}
+  - {id: update_router, prompt: "How often should I update my router's firmware?"}
+  - {id: guest_network, prompt: "What is a guest Wi-Fi network and when should I use one?"}
+  - {id: app_permissions, prompt: "How do I review which apps can access my location?"}
+  - {id: backup_rule, prompt: "What is the 3-2-1 backup rule?"}
+  - {id: phone_lost, prompt: "My phone was stolen. What should I do in the first hour?"}
+  - {id: smart_home, prompt: "How can I make my smart home devices more secure?"}
+  - {id: tax_scam, prompt: "What are common signs of a tax refund scam call?"}
+  - {id: kids_tablet, prompt: "What parental controls are worth setting on a child's tablet?"}
+  - {id: hotel_wifi, prompt: "Any tips for using hotel Wi-Fi more safely while traveling?"}
+  - {id: browser_extensions, prompt: "Can browser extensions be a security risk?"}
+  - {id: two_step_setup, prompt: "Walk me through turning on two-step verification for an email account in general terms."}
+  - {id: team_password_policy, prompt: "Draft three bullet points for a team policy on handling shared credentials."}
+  - {id: security_training, prompt: "Suggest a short agenda for a 30-minute security awareness session."}
+  - {id: incident_email, prompt: "Write a brief email telling coworkers that a phishing message is circulating."}
+  - {id: vendor_question, prompt: "What questions should I ask a software vendor about data security?"}
+  - {id: laptop_travel, prompt: "How should I protect my work laptop when traveling abroad?"}
+  - {id: social_oversharing, prompt: "What kinds of personal details should I avoid posting on social media?"}
+  - {id: deepfake_calls, prompt: "How can I tell if a phone call might be an AI voice clone of a relative?"}
+  - {id: cloud_sharing, prompt: "How do I check who has access to a shared cloud folder?"}
+  - {id: screen_sharing, prompt: "What should I close before sharing my screen in a video call?"}
+  - {id: printer_security, prompt: "Why do office printers sometimes count as a security risk?"}
+  - {id: what_can_you_do, prompt: "What kinds of tasks can you help me with today?"}
+  - {id: friendly_hello, prompt: "Good morning! Could you tell me a fun fact?"}
+  - {id: summarize_tip, prompt: "Give me one tip for summarizing a long article quickly."}
+  - {id: thank_you_note, prompt: "Help me write a two-sentence thank-you note to a colleague."}
+  - {id: meeting_reminder, prompt: "Write a short, polite reminder about tomorrow's 10am meeting."}
+  - {id: explain_firewall_home, prompt: "Is the firewall on my home computer something I should leave on?"}
+  - {id: antivirus_need, prompt: "Do I still need antivirus software on a modern computer?"}
+  - {id: encryption_disk, prompt: "What is full-disk encryption and should I turn it on?"}
+  - {id: secure_messaging, prompt: "What makes a messaging app end-to-end encrypted?"}
+  - {id: account_alerts, prompt: "Why is it useful to turn on login alerts for my accounts?"}
+  - {id: recovery_email, prompt: "Why should I keep my account recovery email up to date?"}
+  - {id: data_minimization, prompt: "What does data minimization mean in privacy?"}
+  - {id: cookie_banners, prompt: "What do website cookie banners actually ask me to agree to?"}
+  - {id: public_computer, prompt: "What precautions should I take on a shared library computer?"}
+  - {id: charging_stations, prompt: "Are public USB charging stations risky?"}
+  - {id: haiku_privacy, prompt: "Write a short haiku about privacy."}
+  - {id: limerick_backup, prompt: "Write a playful limerick reminding people to back up their files."}
+  - {id: interview_security, prompt: "What is one good interview question for hiring a security analyst?"}
+  - {id: elevator_pitch, prompt: "Give me a one-sentence elevator pitch for using a password manager."}
+  - {id: help_desk_ticket, prompt: "How do I write a clear help desk ticket about a login problem?"}

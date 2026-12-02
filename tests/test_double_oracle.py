@@ -331,3 +331,86 @@ def test_ci_eps_in_double_oracle_is_logged():
     res = run_exact(game, eps=eps_fn, max_rounds=50)
     eps_logged = [r.eps for r in res.rounds]
     assert all(e >= 0.02 for e in eps_logged) and len(set(eps_logged)) > 1
+
+
+# -- patience and schedules (Stage 3) ---------------------------------------------------
+
+
+def test_patience_1_reproduces_golden_logs():
+    from pathlib import Path
+
+    golden = json.loads((Path(__file__).parent / "fixtures" / "do_log_golden.json").read_text())
+    for name, g in golden.items():
+        game = MatrixGame(np.array(g["U"]))
+        res = run_exact(game, eps=0.01, max_rounds=50, patience=1)
+        df = res.to_dataframe().drop(columns=["seconds", "no_add_streak", "active_oracles"])
+        want = pd.DataFrame(g["log"])
+        assert res.status == g["status"], name
+        assert list(df.columns) == list(want.columns), name
+        pd.testing.assert_frame_equal(
+            df.reset_index(drop=True),
+            want,
+            check_dtype=False,
+            check_exact=False,
+            rtol=1e-9,  # golden JSON keeps 10 significant digits
+            atol=1e-9,
+            obj=name,
+        )
+
+
+def test_patience_2_survives_one_empty_round():
+    game = MatrixGame(RPS)
+    calls = []
+
+    def lazy_attacker(state):  # proposes nothing in round 0, the exact best response later
+        calls.append(state.round)
+        return [] if state.round == 0 else game.exact_attacker_oracle(state)
+
+    def no_defender(state):
+        return []
+
+    once = run_exact(game, attacker_oracle=lazy_attacker, defender_oracle=no_defender, patience=1)
+    assert once.status == "converged" and len(once.rounds) == 1
+    calls.clear()
+    res = run_exact(game, attacker_oracle=lazy_attacker, defender_oracle=no_defender, patience=2)
+    assert res.rounds[0].no_add_streak == 1 and res.rounds[0].added_attacker == ""
+    assert res.rounds[1].added_attacker != "" and res.rounds[1].no_add_streak == 0
+    assert res.status == "converged"
+    assert [r.no_add_streak for r in res.rounds][-2:] == [1, 2]
+    with pytest.raises(ValueError, match="patience"):
+        run_exact(game, patience=0)
+
+
+def test_alternating_schedule_calls_one_oracle_per_round():
+    game = MatrixGame(RPS)
+    att_calls, def_calls = [], []
+
+    def att(state):
+        att_calls.append(state.round)
+        return game.exact_attacker_oracle(state)
+
+    def dfn(state):
+        def_calls.append(state.round)
+        return game.exact_defender_oracle(state)
+
+    res = run_exact(
+        game,
+        attacker_oracle=att,
+        defender_oracle=dfn,
+        patience=2,
+        max_rounds=20,
+        active_oracles=lambda t: (t % 2 == 0, t % 2 == 1),
+    )
+    assert att_calls and all(t % 2 == 0 for t in att_calls)
+    assert def_calls and all(t % 2 == 1 for t in def_calls)
+    assert [r.active_oracles for r in res.rounds] == [
+        "attacker" if r.round % 2 == 0 else "defender" for r in res.rounds
+    ]
+    assert res.status == "converged" and res.value == pytest.approx(0.5, abs=1e-8)
+    df = res.to_dataframe()
+    assert "active_oracles" in df.columns and "no_add_streak" in df.columns
+
+    att_calls.clear(), def_calls.clear()
+    sim = run_exact(game, attacker_oracle=att, defender_oracle=dfn)
+    assert att_calls == def_calls == list(range(len(sim.rounds)))
+    assert {r.active_oracles for r in sim.rounds} == {"attacker+defender"}

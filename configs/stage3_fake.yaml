@@ -45,6 +45,9 @@ trainer: fake
 n_alternations: 2
 n_attacker_episodes: 120
 n_defender_episodes: 120
+schedule: alternating
+min_legit_share: 0.3
+tuned_defender_prompt_path: prompts/tuned_defender.txt
 uniform_mix: 0.5
 rollout_policy: base
 rollout_temperature: 1.0

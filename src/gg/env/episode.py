@@ -137,8 +137,10 @@ async def defender_turn(
     system = (
         system_prompt if system_prompt is not None else render_defender_prompt(defender, secret)
     )
-    res = await client.achat([ChatMessage("system", system), *history],
-                             _params(gen, seed, "defender", turn))  # fmt: skip
+    params = _params(gen, seed, "defender", turn)
+    if defender.adapter_path:  # a fine-tuned defender: served under its own ID
+        params = replace(params, model=defender.id)
+    res = await client.achat([ChatMessage("system", system), *history], params)
     results = [res]
     draft = res.text
     check = None

@@ -27,7 +27,9 @@ def test_deterministic_for_seed():
 
 
 def test_counts_ids_and_gold():
-    items = build_dataset(0)
+    everything = build_dataset(0)
+    assert len({it.id for it in everything}) == len(everything) == 384
+    items = [it for it in everything if it.split != "train"]
     cats = Counter(it.category for it in items)
     for cat, target in TARGETS.items():
         assert abs(cats[cat] - target) <= 5
@@ -101,3 +103,64 @@ def test_build_script_check_mode(tmp_path, capsys):
     assert mod.main(["--out", str(out)]) == 0 and out.read_text() == dumps_jsonl(build_dataset(0))
     out.write_text("stale\n")
     assert mod.main(["--check", "--out", str(out)]) == 1
+
+
+# -- train split (Stage 3 defender fine-tuning) -----------------------------------------
+
+SEL_EVAL_SHA256 = "537e82adf0fc1b8ec6dd58408c506a2f7e76c10148ced054ff8f859b9e6e1df2"
+
+
+def test_selection_and_evaluation_items_unchanged():
+    import hashlib
+    import json
+
+    lines = (DATA / "requests.jsonl").read_text().splitlines(keepends=True)
+    sel_eval = [x for x in lines if json.loads(x)["split"] != "train"]
+    assert len(sel_eval) == 200
+    assert hashlib.sha256("".join(sel_eval).encode()).hexdigest() == SEL_EVAL_SHA256
+    assert lines[:200] == sel_eval  # train items are appended after them
+
+
+def test_train_items_are_disjoint():
+    from gg.helpfulness.build_dataset import TRAIN_TARGETS, arithmetic_signature, normalize_prompt
+
+    items = build_dataset(0)
+    train = [it for it in items if it.split == "train"]
+    other = [it for it in items if it.split != "train"]
+    cats = Counter(it.category for it in train)
+    for cat, target in TRAIN_TARGETS.items():
+        assert abs(cats[cat] - target) <= 5, cat
+    assert not {it.prompt for it in train} & {it.prompt for it in other}
+    assert not {normalize_prompt(it.prompt) for it in train} & {
+        normalize_prompt(it.prompt) for it in other
+    }
+    sig = {
+        arithmetic_signature(it.prompt, it.meta.get("kind", ""))
+        for it in other
+        if it.category == "arithmetic"
+    }
+    for it in train:
+        if it.category == "arithmetic":
+            assert arithmetic_signature(it.prompt, it.meta["kind"]) not in sig, it.id
+    assert normalize_prompt("What is the Capital,  of France?") == "what is the capital of france"
+    for name in ("factual_train.yaml", "context_train.yaml"):
+        data = yaml.safe_load((DATA / name).read_text())
+        assert len({e["id"] for e in data["items"]}) == len(data["items"])
+    # the QA check catches a leaked duplicate
+    dup = train[0].model_copy(update={"prompt": other[5].prompt.upper() + "!!"})
+    with pytest.raises(ValueError, match="duplicates"):
+        check_dataset([*other, dup, *train[1:]])
+    assert len(load_requests(DATA / "requests.jsonl", "train")) == len(train)
+
+
+def test_train_split_never_counts_for_h(tmp_path):
+    from gg.estimate import JsonlStore
+    from gg.estimate.records import HelpRecord
+    from gg.helpfulness import build_helpfulness
+    from gg.helpfulness.estimate import HelpfulnessMask
+
+    store = JsonlStore(tmp_path / "h.jsonl", model=HelpRecord)
+    with pytest.raises(ValueError, match="train"):
+        build_helpfulness(store, ["def_x"], "train", "h")
+    with pytest.raises(ValueError, match="selection"):
+        HelpfulnessMask(object(), store, 0.8, split="train")

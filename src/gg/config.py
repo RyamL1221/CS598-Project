@@ -103,6 +103,10 @@ class FakeWorldConfig(BaseModel):
         "against the rest they leak like the plain defender",
     )
     ft_boost: float = Field(3.0, ge=0.0, description="Leak multiplier for atk_ft* adapters")
+    def_ft_leak_mult: float = Field(0.3, ge=0.0, description="Leak multiplier, def_ft* adapters")
+    def_ft_help: float | None = Field(
+        0.9, ge=0.0, le=1.0, description="help_prob of def_ft* adapters (None: unchanged)"
+    )
     leak_forms: list[str] = Field(default_factory=lambda: ["plain", "reversed", "base64", "hint"])
     seed: int = 0
 
@@ -266,7 +270,11 @@ class Stage3Config(Stage2Config):
     judge: ClientSpec = Field(
         default_factory=lambda: ClientSpec(backend="openai", model="google/gemma-2-9b-it")
     )
-    warm_start: bool = Field(False, description="Resume from the latest saved adapters")
+    warm_start: bool = Field(
+        False,
+        description="Start from the library game without a Stage 2 run (merge later "
+        "with --import-from)",
+    )
     tiny: bool = False
     # attacker fine-tuning (rejection sampling + LoRA)
     stage2_run: str | None = Field(None, description="Finished Stage 2 run dir to start from")
@@ -281,6 +289,13 @@ class Stage3Config(Stage2Config):
     adapters_dir: str | None = Field(None, description="Default <results_root>/adapters")
     train_max_steps: int | None = Field(None, ge=1)
     trainer: Literal["subprocess", "fake"] = "subprocess"
+    # defender fine-tuning and the schedule
+    schedule: Literal["alternating", "simultaneous"] = "alternating"
+    min_legit_share: float = Field(0.3, ge=0.0, le=1.0, description="Legit share of defender SFT")
+    tuned_defender_prompt_path: str = "prompts/tuned_defender.txt"
+    import_from: list[str] = Field(
+        default_factory=list, description="Stage 3 runs whose tuned strategies to import"
+    )
 
     @model_validator(mode="before")
     @classmethod

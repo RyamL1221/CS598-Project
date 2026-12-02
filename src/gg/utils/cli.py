@@ -41,7 +41,8 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
         p.add_argument(
             "--warm-start",
             action="store_true",
-            help="Resume from the latest saved adapters (same as --set warm_start=true)",
+            help="Start Stage 3 from the library game, without a Stage 2 run "
+            "(same as --set warm_start=true)",
         )
     if stage == "stage3":
         p.add_argument(
@@ -49,6 +50,14 @@ def build_parser(stage: str) -> argparse.ArgumentParser:
             default=None,
             metavar="RUN_DIR",
             help="Finished Stage 2 run to start from (same as --set stage2_run=RUN_DIR)",
+        )
+    if stage == "stage3":
+        p.add_argument(
+            "--import-from",
+            action="append",
+            default=[],
+            metavar="STAGE3_RUN",
+            help="Import that run's tuned checkpoints (repeatable; no retraining)",
         )
     if stage in ("stage2", "stage3"):
         p.add_argument(
@@ -78,6 +87,10 @@ def setup_run(stage: str, argv: Sequence[str] | None = None) -> tuple[Config, Pa
         overrides.append("tiny=true")
     if getattr(args, "stage2_run", None):
         overrides.append(f"stage2_run={args.stage2_run}")
+    if getattr(args, "import_from", None):
+        import json as _json
+
+        overrides.append(f"import_from={_json.dumps([str(x) for x in args.import_from])}")
     if getattr(args, "warm_start", False):
         overrides.append("warm_start=true")
     if getattr(args, "quick", False):

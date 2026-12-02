@@ -11,14 +11,29 @@ source "$GG_ROOT/ilab/serve.sh"
 trap stop_all_vllm EXIT
 cd "$GG_ROOT"
 job_info
-: "${STAGE2_RUN:?set STAGE2_RUN to a finished Stage 2 run dir, e.g. $GG_RESULTS_ROOT/stage2_<ts>}"
+# Start from a finished Stage 2 run (STAGE2_RUN=<dir>), or WARM_START=1 to start from the
+# library game before Stage 2 has finished. IMPORT_FROM="<stage3 run> ..." merges the tuned
+# checkpoints of earlier (e.g. warm-start) Stage 3 runs without retraining them.
+start=()
+if [ -n "${STAGE2_RUN:-}" ]; then
+    start+=(--stage2-run "$STAGE2_RUN")
+elif [ "${WARM_START:-0}" != "1" ]; then
+    echo "set STAGE2_RUN=<finished stage2 run dir> or WARM_START=1" >&2
+    exit 1
+fi
+if [ "${WARM_START:-0}" = "1" ]; then
+    start+=(--warm-start)
+fi
+for imp in ${IMPORT_FROM:-}; do
+    start+=(--import-from "$imp")
+done
 
 export VLLM_ALLOW_RUNTIME_LORA_UPDATING=True  # load new adapters without restarting
 start_vllm policy Qwen/Qwen2.5-0.5B-Instruct 0 0.30 --enable-lora --max-lora-rank 16
 GG_TRAIN_GPU="$(map_gpus 0)"
 export GG_TRAIN_GPU
 
-run_cmd python scripts/run_stage3.py --config configs/stage3.yaml --stage2-run "$STAGE2_RUN" --tiny \
+run_cmd python scripts/run_stage3.py --config configs/stage3.yaml ${start[@]+"${start[@]}"} --tiny \
     --results-root "$GG_RESULTS_ROOT" \
     --set "attacker_server_url=$GG_URL_policy" \
     --set "defender_server_url=$GG_URL_policy" \

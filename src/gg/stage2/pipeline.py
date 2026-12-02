@@ -439,7 +439,13 @@ class Stage2Run:
         return call
 
     def double_oracle(
-        self, A: list[str], D: list[str], tag: str = "", max_rounds: int | None = None
+        self,
+        A: list[str],
+        D: list[str],
+        tag: str = "",
+        max_rounds: int | None = None,
+        patience: int = 1,
+        active_oracles: Any = None,
     ) -> Any:
         cfg = self.cfg
         payoff = self._payoff()
@@ -455,6 +461,8 @@ class Stage2Run:
             eps,
             max(1, cfg.do_max_rounds if max_rounds is None else max_rounds),
             logger=self.logger,
+            patience=patience,
+            active_oracles=active_oracles,
         )
         if self.budget_hit:
             res = replace(res, status="budget")
