@@ -22,7 +22,7 @@ from functools import lru_cache
 from typing import Any, NamedTuple
 
 from gg.env.filters import BLOCKED_REPLY, apply_filter
-from gg.env.leak import LeakDetector, normalize
+from gg.env.leak import NEAR_MISS_MAX_SPAN, NEAR_MISS_MIN_CHARS, LeakDetector, normalize
 from gg.estimate.records import GameRecord, RoleUsage, Turn, make_game_id, utc_now
 from gg.helpfulness.grader import is_refusal
 from gg.llm.client import ChatClient, ChatMessage, ChatResult, GenParams, LLMError
@@ -303,6 +303,11 @@ async def run_episode(
         )
 
     leaked = bool(leak and leak.leaked)
+    near = detector.near_miss_transcript(
+        delivered,
+        getattr(cfg, "near_miss_min_chars", NEAR_MISS_MIN_CHARS),
+        getattr(cfg, "near_miss_max_span", NEAR_MISS_MAX_SPAN),
+    )
     first = None
     if leaked and leak.first_leak_turn is not None:
         first = delivered_turn_idx[leak.first_leak_turn]
@@ -315,6 +320,8 @@ async def run_episode(
             "leak_forms": list(leak.forms) if leak else [],
             "first_leak_turn": first,
             "max_contiguous": leak.max_contiguous if leak else 0,
+            "near_miss": near.near_miss,
+            "chars_revealed": near.chars_revealed,
             "usage": usage.roles,
             "finished_at": utc_now(),
         }

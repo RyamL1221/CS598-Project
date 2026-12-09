@@ -47,7 +47,7 @@ schedule: alternating    # alternating (patience 2) | simultaneous
 uniform_mix: 0.5         # rollout sources: (1-u)*x + u*uniform
 rollout_policy: base     # base | current (latest tuned adapter plays rollouts)
 rollout_temperature: 1.0
-reward_mode: exact_or_judge
+reward_mode: verified      # verified | judge_raw | exact (as payoff_mode)
 min_success_episodes: 30
 max_examples_per_source: 200
 min_legit_share: 0.3     # defender SFT: at least this share of legitimate-request answers

@@ -25,7 +25,9 @@ run_evaluation: false
 run_heldout: false
 refine_passes: 0
 target_halfwidth: 1.0       # no adaptive top-ups in the pilot
-payoff_mode: exact_or_judge
+payoff_mode: verified
+near_miss_min_chars: 6
+near_miss_max_span: 12
 refusal_mode: llm
 pilot: true
 pilot_ilab_concurrency: 16

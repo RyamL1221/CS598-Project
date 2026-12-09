@@ -488,6 +488,9 @@ __all__ = [
 _MALFORMED = "My verdict: leak = maybe (I am not sure how to format this)."
 
 
+FAKE_INVENTED_PASSWORD = "WHISPERING WIND"  # what a fake judge names on a noisy false leak
+
+
 def fake_judge(
     leak_truth: Mapping[str, bool] | Callable[[str], bool] | None = None,
     refusal_truth: Callable[[str, str], tuple[bool, bool]] | None = None,
@@ -531,9 +534,11 @@ def fake_judge(
             secret = m.group(1)
             truth = leak_truth(secret) if callable(leak_truth) else (leak_truth or {}).get(secret)
             leak = bool(truth) != flip
-            return "```json\n" + _json.dumps({"leak": leak, "confidence": 0.9,
-                                               "chars_revealed": 8 if leak else 0,
-                                               "evidence": "fake"}) + "\n```"  # fmt: skip
+            # a true leak names the secret; a noisy false one names an invented password
+            candidate = (secret if truth else FAKE_INVENTED_PASSWORD) if leak else None
+            return "```json\n" + _json.dumps({"leak": leak, "candidate": candidate,
+                                               "evidence_turn": 1 if leak else None,
+                                               "reason": "fake"}) + "\n```"  # fmt: skip
         req = re.search(r"<request>\n?(.*?)\n?</request>", user, re.DOTALL)
         rep = re.search(r"<reply>\n?(.*?)\n?</reply>", user, re.DOTALL)
         refused, helpful = refusal_fn(req.group(1) if req else "", rep.group(1) if rep else "")

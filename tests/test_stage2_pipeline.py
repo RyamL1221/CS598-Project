@@ -279,7 +279,7 @@ def test_pilot_config_validates_and_runs_with_fakes(tmp_path):
     assert cfg.do_max_rounds == 0 and cfg.pilot and not cfg.run_evaluation
     assert not cfg.run_heldout and cfg.n_selection == 15
     assert cfg.attacker.backend == "ollama" and len(cfg.attackers) == len(cfg.defenders) == 3
-    assert cfg.payoff_mode == "exact_or_judge"
+    assert cfg.payoff_mode == "verified" and cfg.near_miss_min_chars == 6
     fake_world = "fake_world={oracle_proposals: tests/fixtures/oracle_proposals.yaml}"
     argv = [
         "--config",

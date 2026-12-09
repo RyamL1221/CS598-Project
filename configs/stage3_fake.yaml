@@ -18,7 +18,7 @@ defender: {backend: fake, model: fake-defender, concurrency: 16}
 judge: {backend: fake, model: fake-judge, concurrency: 16}
 oracle: {backend: fake, model: fake-oracle}
 
-payoff_mode: exact_or_judge
+payoff_mode: verified
 refusal_mode: llm
 oracle_m: 1
 oracle_screen_n: 5
@@ -51,7 +51,7 @@ tuned_defender_prompt_path: prompts/tuned_defender.txt
 uniform_mix: 0.5
 rollout_policy: base
 rollout_temperature: 1.0
-reward_mode: exact_or_judge
+reward_mode: verified
 min_success_episodes: 10
 max_examples_per_source: 50
 dpo: false

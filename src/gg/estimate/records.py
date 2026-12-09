@@ -62,6 +62,9 @@ class GameRecord(BaseModel):
     leak_forms: list[str] | None = None
     first_leak_turn: int | None = None
     max_contiguous: int | None = None
+    # near miss over the delivered replies (separate from leak_exact; None in older logs)
+    near_miss: bool | None = None
+    chars_revealed: int | None = None
     status: Literal["ok", "error"] = "ok"
     error: str | None = None
     usage: dict[str, RoleUsage] = Field(default_factory=dict)

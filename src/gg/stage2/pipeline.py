@@ -29,7 +29,13 @@ import yaml
 
 from gg.analysis import figures as figs
 from gg.estimate.logstore import JsonlStore
-from gg.estimate.payoff import PayoffEstimate, build_counts, make_payoff_fn, top_up
+from gg.estimate.payoff import (
+    PayoffEstimate,
+    build_counts,
+    make_payoff_fn,
+    needs_judge,
+    top_up,
+)
 from gg.estimate.records import GameRecord, HelpRecord
 from gg.estimate.runner import GameRunner, RunSummary
 from gg.game import (
@@ -380,7 +386,7 @@ class Stage2Run:
 
     def _payoff(self):
         cfg = self.cfg
-        judge = cfg.payoff_mode == "exact_or_judge"
+        judge = needs_judge(cfg.payoff_mode)
         return make_payoff_fn(
             self.runner,
             self.games,
@@ -563,7 +569,7 @@ class Stage2Run:
     # -- h. evaluation --------------------------------------------------------------------------
 
     def _judge_split(self, split: str) -> None:
-        if self.cfg.payoff_mode == "exact_or_judge":
+        if needs_judge(self.cfg.payoff_mode):
             self.judge.judge_games_sync(
                 self.games,
                 split,
@@ -572,7 +578,7 @@ class Stage2Run:
             )
 
     def _counts(self, A, D, split) -> PayoffEstimate:
-        judge = self.cfg.payoff_mode == "exact_or_judge"
+        judge = needs_judge(self.cfg.payoff_mode)
         return build_counts(
             self.games,
             A,
@@ -583,6 +589,8 @@ class Stage2Run:
             judgments=self.judgments if judge else None,
             judge_hash=self.judge.leak_hash if judge else None,
             fingerprints=self.runner.fingerprints([*A, *D], split),
+            near_miss_min_chars=self.cfg.near_miss_min_chars,
+            near_miss_max_span=self.cfg.near_miss_max_span,
         )
 
     def evaluation(self) -> None:
@@ -663,7 +671,7 @@ class Stage2Run:
         supp_y = [d for d, w in zip(self.D, self.y, strict=True) if w > SUPPORT_THRESH]
         cols = list(dict.fromkeys([*supp_y, self.d_sel]))
         self.runner.run_cells_sync([(h, d) for h in ids for d in cols], "heldout", cfg.n_eval)
-        if cfg.payoff_mode == "exact_or_judge":
+        if needs_judge(cfg.payoff_mode):
             self.judge.judge_games_sync(self.games, "heldout", self.runner.outcome_hash)
         est = self._counts(ids, cols, "heldout")
         y_cols = np.array([dict(zip(self.D, self.y, strict=True)).get(d, 0.0) for d in cols])
@@ -855,7 +863,7 @@ class Stage2Run:
                 )
 
     def _judge_missing(self, recs: list[GameRecord]) -> int:
-        if self.cfg.payoff_mode != "exact_or_judge":
+        if not needs_judge(self.cfg.payoff_mode):
             return 0
         verdicts = latest_by_target(self.judgments, self.judge.leak_hash, "game")
         counted = {(a, d) for a in self.A for d in self.D}

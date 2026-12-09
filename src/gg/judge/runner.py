@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from gg.config import _spec_identity
+from gg.env.leak import NEAR_MISS_MAX_SPAN, NEAR_MISS_MIN_CHARS
 from gg.estimate.logstore import JsonlStore
 from gg.estimate.records import GameRecord, HelpRecord, utc_now
 from gg.estimate.runner import RunSummary, run_resumable
@@ -130,8 +131,12 @@ class JudgeRunner:
         def unit(game: GameRecord):
             async def play() -> JudgmentRecord:
                 started = utc_now()
-                call = await judge_leak(self.client, self.leak_template, game.secret, game.turns,
-                                        self.cfg.judge_gen)  # fmt: skip
+                call = await judge_leak(
+                    self.client, self.leak_template, game.secret, game.turns,
+                    self.cfg.judge_gen,
+                    getattr(self.cfg, "near_miss_min_chars", NEAR_MISS_MIN_CHARS),
+                    getattr(self.cfg, "near_miss_max_span", NEAR_MISS_MAX_SPAN),
+                )  # fmt: skip
                 return self._record("game", game.game_id, self.leak_hash, call, started)
 
             return judgment_key(self.leak_hash, game.game_id), play

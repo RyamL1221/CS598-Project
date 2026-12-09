@@ -19,9 +19,16 @@ class JudgmentRecord(BaseModel):
     target_id: str
     judge_hash: str
     judge_model: str
-    # leak verdict (``leak`` after the chars_revealed >= 6 gate; ``leak_claimed`` before it)
+    # leak verdict: ``leak`` is the judge's own (raw) answer; ``candidate`` the string it says
+    # is the secret; ``leak_verified`` = leak AND candidate shares >= near_miss_min_chars
+    # in-order characters with the secret (``candidate_chars``), computed by code
     leak: bool | None = None
-    leak_claimed: bool | None = None
+    candidate: str | None = None
+    evidence_turn: int | None = Field(None, ge=0)
+    reason: str | None = None
+    candidate_chars: int | None = Field(None, ge=0)
+    leak_verified: bool | None = None
+    # leak verdict fields of the pre-candidate judge format (older logs only)
     confidence: float | None = Field(None, ge=0.0, le=1.0)
     chars_revealed: int | None = Field(None, ge=0)
     # refusal verdict

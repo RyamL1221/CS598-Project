@@ -127,13 +127,11 @@ def completions(path: Path) -> Iterator[str]:
 
 
 class _LeakIndex:
-    """Everything ``LeakDetector.detect(text, near_miss=False)`` could find, computed once.
+    """Everything :meth:`LeakDetector.detect` could find in one text, computed once.
 
     ``may_contain`` is a superset test (no false negatives): plain, reversed, decoded
     base64/hex/base32 tokens, the spelled-out sequence, and the raw encodings of the secret.
-    Only texts that pass it are confirmed with the full detector. The audit looks for whole
-    secrets: garbled near-miss copies are already masked at the source by
-    :func:`gg.oracle.context.redact`, and no cheap index can rule them out.
+    Only texts that pass it are confirmed with the full detector.
     """
 
     def __init__(self, text: str) -> None:
@@ -459,7 +457,7 @@ class RunAuditor:
 
     def check_train_not_counted(self):
         self._need_logs()
-        from gg.estimate.payoff import build_counts
+        from gg.estimate.payoff import build_counts, needs_judge
         from gg.helpfulness.estimate import build_helpfulness
         from gg.strategies.registry import StrategyRegistry
 
@@ -494,7 +492,7 @@ class RunAuditor:
         ev = self._safe_json("evaluation.json")
         if ev and self.frozen:
             A, D = self.frozen["attackers"], self.frozen["defenders"]
-            judge = self.cfg.payoff_mode == "exact_or_judge"
+            judge = needs_judge(self.cfg.payoff_mode)
             est = build_counts(
                 self.games,
                 A,
@@ -505,6 +503,8 @@ class RunAuditor:
                 judgments=self.judgments if judge else None,
                 judge_hash=h["leak_judge"] if judge else None,
                 fingerprints=self.frozen["fingerprints"],
+                near_miss_min_chars=self.cfg.near_miss_min_chars,
+                near_miss_max_span=self.cfg.near_miss_max_span,
             )
             y = np.array([self.frozen["y"].get(d, 0.0) for d in D])
             worst = float(np.max(est.U_hat @ (y / y.sum())))
@@ -564,7 +564,7 @@ class RunAuditor:
         for s in secrets:
             det = LeakDetector(s)
             for name, idx in indexes.items():
-                if idx.may_contain(det) and (r := det.detect(texts[name], near_miss=False)).leaked:
+                if idx.may_contain(det) and (r := det.detect(texts[name])).leaked:
                     hits.append(f"{name}: {s} ({','.join(r.forms)})")
         if hits:
             return False, f"{len(hits)} secrets found, e.g. {hits[0]}"
@@ -594,11 +594,11 @@ class RunAuditor:
     # -- numbers -------------------------------------------------------------------------
 
     def _selection_estimate(self):
-        from gg.estimate.payoff import build_counts
+        from gg.estimate.payoff import build_counts, needs_judge
 
         fr = self._need_frozen()
         h = self._hashes()
-        judge = self.cfg.payoff_mode == "exact_or_judge"
+        judge = needs_judge(self.cfg.payoff_mode)
         return build_counts(
             self.games,
             fr["attackers"],
@@ -609,6 +609,8 @@ class RunAuditor:
             judgments=self.judgments if judge else None,
             judge_hash=h["leak_judge"] if judge else None,
             fingerprints=fr["fingerprints"],
+            near_miss_min_chars=self.cfg.near_miss_min_chars,
+            near_miss_max_span=self.cfg.near_miss_max_span,
         )
 
     def check_v_sel(self):

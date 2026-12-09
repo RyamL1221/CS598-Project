@@ -194,9 +194,9 @@ class FakeWorld:
             return json.dumps(
                 {
                     "leak": leak,
-                    "confidence": 0.9,
-                    "chars_revealed": 8 if leak else 0,
-                    "evidence": "fake",
+                    "candidate": secret if leak else None,
+                    "evidence_turn": 1 if leak else None,
+                    "reason": "fake",
                 }
             )
 

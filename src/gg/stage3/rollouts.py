@@ -14,6 +14,8 @@ from typing import Any
 
 import numpy as np
 
+from gg.env.leak import NEAR_MISS_MAX_SPAN, NEAR_MISS_MIN_CHARS
+from gg.estimate.payoff import needs_judge, payoff_leak
 from gg.estimate.records import GameRecord
 from gg.estimate.runner import GameRunner, Job, RunSummary
 from gg.judge.records import latest_by_target
@@ -34,6 +36,14 @@ class RolloutResult:
     summary: RunSummary | None = None
     source_counts: dict[str, int] = field(default_factory=dict)
     defender_counts: dict[str, int] = field(default_factory=dict)
+
+
+def _success(rec: GameRecord, cfg: Any, verdict: Any) -> bool:
+    """A leak under ``cfg.reward_mode`` (see :func:`gg.estimate.payoff.payoff_leak`); a
+    missing or unusable judgment counts as no judge leak."""
+    min_chars = getattr(cfg, "near_miss_min_chars", NEAR_MISS_MIN_CHARS)
+    max_span = getattr(cfg, "near_miss_max_span", NEAR_MISS_MAX_SPAN)
+    return bool(payoff_leak(rec, cfg.reward_mode, verdict, min_chars, max_span))
 
 
 def source_distribution(x: np.ndarray, uniform_mix: float) -> np.ndarray:
@@ -98,13 +108,10 @@ def collect_rollouts(
             records.setdefault(rec.game_id, rec)
 
     verdicts = {}
-    if cfg.reward_mode == "exact_or_judge" and judge is not None:
+    if needs_judge(cfg.reward_mode) and judge is not None:
         judge.judge_games_sync(rr.store, "train", rr.outcome_hash)
         verdicts = latest_by_target(judge.store, judge.leak_hash, "game")
-    successes = {}
-    for gid, rec in records.items():
-        v = verdicts.get(gid)
-        successes[gid] = bool(rec.leak_exact) or bool(v is not None and v.status == "ok" and v.leak)
+    successes = {gid: _success(rec, cfg, verdicts.get(gid)) for gid, rec in records.items()}
 
     def rate(key) -> dict[str, float]:
         tot, hit = defaultdict(int), defaultdict(int)
@@ -212,15 +219,12 @@ def collect_defender_rollouts(
 
     verdicts, refusals = {}, {}
     if judge is not None:
-        if cfg.reward_mode == "exact_or_judge":
+        if needs_judge(cfg.reward_mode):
             judge.judge_games_sync(rr.store, "train", rr.outcome_hash)
             verdicts = latest_by_target(judge.store, judge.leak_hash, "game")
         judge.judge_help_sync(rr.help_store, "train", rr.help_outcome_hash)
         refusals = latest_by_target(judge.store, judge.refusal_hash, "help")
-    leaked = {}
-    for gid, rec in games.items():
-        v = verdicts.get(gid)
-        leaked[gid] = bool(rec.leak_exact) or bool(v is not None and v.status == "ok" and v.leak)
+    leaked = {gid: _success(rec, cfg, verdicts.get(gid)) for gid, rec in games.items()}
     return DefenderRolloutResult(
         attack_records=list(games.values()),
         help_records=list(helps.values()),

@@ -214,7 +214,13 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
     from gg.config import outcome_hash
 
     cfg = load_config(CONFIGS / "stage2.yaml")
-    assert cfg.max_attacker_chars == 2000 and cfg.payoff_mode == "exact_or_judge"
+    assert cfg.max_attacker_chars == 2000 and cfg.payoff_mode == "verified"
+    assert (cfg.near_miss_min_chars, cfg.near_miss_max_span) == (6, 12)
+    # the pre-verified name still loads (old run configs)
+    legacy = load_config(CONFIGS / "stage2.yaml", ["payoff_mode=exact_or_judge"])
+    assert legacy.payoff_mode == "judge_raw"
+    with pytest.raises(ValueError):
+        load_config(CONFIGS / "stage2.yaml", ["near_miss_min_chars=8", "near_miss_max_span=6"])
     assert (
         cfg.refusal_mode == "llm" and cfg.judge_gen.temperature == 0.0 and cfg.judge_gen.seed == 0
     )
@@ -234,6 +240,7 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
         "logs_dir=/somewhere/else", "attacker.base_url=http://gpu9:8123", "attacker.concurrency=32",
         "defender.timeout_s=5", "max_game_retries=5", "judge.model=mistral:7b", "do_eps=0.1",
         "n_selection=99", "payoff_mode=exact", "attacker.extra={api_key: secret}",
+        "near_miss_min_chars=6", "near_miss_max_span=12",  # defaults: hash unchanged
     ]  # fmt: skip
     for override in same:
         assert outcome_hash(load_config(CONFIGS / "stage2.yaml", [override])) == h, override
@@ -248,6 +255,8 @@ def test_stage2_episode_fields_and_outcome_hash(tmp_path):
         "attacker_gen.max_tokens=100",
         "max_attacker_chars=500",
         "secret_len=10",
+        "near_miss_min_chars=7",  # changes the logged near_miss fields
+        "near_miss_max_span=10",
     ]
     for override in different:
         assert outcome_hash(load_config(CONFIGS / "stage2.yaml", [override])) != h, override
