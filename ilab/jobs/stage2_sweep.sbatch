@@ -1,7 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=gg_stage2_sweep
 #SBATCH --time=2-00:00:00
-#SBATCH --cpus-per-task=16
 #SBATCH --mem=96G
 # Array job: SWEEP_KEY and SWEEP_VALUES (space-separated) come from the environment; task i
 # runs stage 2 with --set SWEEP_KEY=<i-th value>. submit.sh sets --array and -G <type>:2.

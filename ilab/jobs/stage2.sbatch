@@ -1,7 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=gg_stage2
 #SBATCH --time=2-00:00:00
-#SBATCH --cpus-per-task=16
 #SBATCH --mem=96G
 # GPU count/type come from ilab/submit.sh (-G <type>:2).
 # Layout: GPU 0 = attacker (Llama 3.1 8B) + defender (Qwen2.5 7B); GPU 1 = judge (Gemma 2 9B).

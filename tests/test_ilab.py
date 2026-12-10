@@ -73,6 +73,43 @@ def test_sbatch_structure(path):
     assert "trap stop_all_vllm EXIT" in body
 
 
+# iLab's scheduler rejects jobs that ask for CPUs ("Please do not specify the number of
+# CPUs"): only -G <type>:<n> and --mem may size a job.
+_CPU_LONG = re.compile(r"--(cpus-per-task|cpus-per-gpu|mincpus|ntasks(-per-[a-z]+)?)\b")
+_CPU_ENV = re.compile(r"\b(SBATCH|SALLOC|SRUN)_(CPUS_PER_TASK|CPUS_PER_GPU|NTASKS\w*)\s*=")
+_CPU_SHORT_DIRECTIVE = re.compile(r"^\s*#SBATCH\s+-(c|n)\b")
+
+
+def cpu_requests(text: str) -> list[str]:
+    """Lines of a shell script that would ask Slurm for CPUs or tasks."""
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if _CPU_LONG.search(line) or _CPU_ENV.search(line) or _CPU_SHORT_DIRECTIVE.match(line)
+    ]
+
+
+def test_cpu_request_detector():
+    for bad in ("#SBATCH --cpus-per-task=16", "#SBATCH -c 4", "#SBATCH -n 1",
+                "#SBATCH --ntasks=1", "#SBATCH --ntasks-per-node=2",
+                'cmd=(sbatch -G a6000:2 "--cpus-per-task=8")', "export SBATCH_CPUS_PER_TASK=4",
+                "srun --cpus-per-gpu=4 x", "#SBATCH --mincpus=2"):  # fmt: skip
+        assert cpu_requests(bad), bad
+    for ok in ("#SBATCH --mem=96G", "#SBATCH --time=2-00:00:00", 'if [ -n "$x" ]; then',
+               'bash -c "echo hi"', "--tensor-parallel-size 2", "# GPUs come from -G"):  # fmt: skip
+        assert not cpu_requests(ok), ok
+
+
+@pytest.mark.parametrize("path", SHELL_FILES, ids=lambda p: p.name)
+def test_no_cpu_requests(path):
+    assert cpu_requests(path.read_text()) == [], path.name
+
+
+@pytest.mark.parametrize("path", SBATCH_FILES, ids=lambda p: p.name)
+def test_jobs_keep_their_memory_request(path):
+    assert re.search(r"^#SBATCH --mem=\d+G$", path.read_text(), flags=re.M), path.name
+
+
 def test_executable_bits():
     for f in ("setup_env.sh", "download_models.sh", "submit.sh", "pull_results.sh"):
         assert os.access(ILAB / f, os.X_OK), f
@@ -229,6 +266,8 @@ def test_submit_dry_run(job, n, tmp_path):
     assert (" --array=0-2 " in line) == (job == "stage2_sweep")
     assert line.endswith(f"jobs/{job}.sbatch --set seed=1")
     assert "--mail-user" not in line
+    tokens = shlex.split(line.lstrip("+"))
+    assert not cpu_requests(line) and not {"-c", "-n"} & set(tokens), line  # no CPU requests
 
 
 def test_submit_options_and_errors(tmp_path):

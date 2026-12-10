@@ -1,7 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=gg_stage3_tiny
 #SBATCH --time=01:00:00
-#SBATCH --cpus-per-task=8
 #SBATCH --mem=40G
 # Smoke test on 1 GPU: Qwen2.5-0.5B serves both roles (with LoRA enabled), the judge is the
 # fake client, and training shares the same GPU.

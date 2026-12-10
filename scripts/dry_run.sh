@@ -174,6 +174,13 @@ ilab_job() {  # ilab_job JOB GPUS [VAR=VALUE ...]
         "+ sbatch -G a6000:$gpus "*"jobs/$job.sbatch --set seed=1") ;;
         *) echo "unexpected submit command for $job"; return 1 ;;
     esac
+    # iLab rejects jobs that specify CPUs: only -G <type>:<n> and --mem may size a job
+    if grep -qE -- '--(cpus-per-task|cpus-per-gpu|mincpus|ntasks)' <<<"$out" \
+        || grep -qE -- '^#SBATCH[[:space:]]+(--(cpus|mincpus|ntasks)|-[cn]([[:space:]=]|$))' \
+            "ilab/jobs/$job.sbatch"; then
+        echo "CPU request in the submit command or #SBATCH lines of $job"
+        return 1
+    fi
     # the job script itself, dry: it must print its serving and python commands
     out="$("${ilab_env[@]}" "$@" SLURM_ARRAY_TASK_ID=0 bash "ilab/jobs/$job.sbatch" --set seed=1)" \
         || return 1

@@ -1,7 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=gg_check_gpu
 #SBATCH --time=00:30:00
-#SBATCH --cpus-per-task=4
 #SBATCH --mem=40G
 # GPU count/type come from ilab/submit.sh (-G <type>:1).
 set -euo pipefail

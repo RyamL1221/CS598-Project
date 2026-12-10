@@ -1,7 +1,6 @@
 #!/bin/bash -l
 #SBATCH --job-name=gg_stage3
 #SBATCH --time=3-00:00:00
-#SBATCH --cpus-per-task=16
 #SBATCH --mem=128G
 # GPU count/type come from ilab/submit.sh (-G <type>:3).
 # Layout: GPU 0 = attacker base + defender base (both with LoRA for rollouts of the
