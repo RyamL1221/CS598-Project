@@ -110,6 +110,12 @@ def test_jobs_keep_their_memory_request(path):
     assert re.search(r"^#SBATCH --mem=\d+G$", path.read_text(), flags=re.M), path.name
 
 
+def test_nothing_forces_flashinfer():
+    """FlashInfer compiles kernels at start-up, which fails on the nodes (no matching nvcc)."""
+    for path in [*SHELL_FILES, ILAB / "README.md", ROOT / "README.md"]:
+        assert "ATTENTION_BACKEND" not in path.read_text(), path.name
+
+
 def test_executable_bits():
     for f in ("setup_env.sh", "download_models.sh", "submit.sh", "pull_results.sh"):
         assert os.access(ILAB / f, os.X_OK), f
@@ -155,6 +161,17 @@ def test_env_exports(tmp_path):
     assert out["PYTHONUNBUFFERED"] == "1" and out["HF_HUB_OFFLINE"] == ""
     in_job = run(["bash", "-c", script], tmp_path, {"SLURM_JOB_ID": "42"}).stdout
     assert "HF_HUB_OFFLINE=1" in in_job
+
+
+def test_env_disables_flashinfer_jit(tmp_path):
+    # `env` lists exported variables only: the vLLM server processes must see them
+    script = "source ilab/env.sh; env"
+    out = run(["bash", "-c", script], tmp_path).stdout.splitlines()
+    assert "VLLM_USE_FLASHINFER_SAMPLER=0" in out and "VLLM_ALLREDUCE_USE_FLASHINFER=0" in out
+    assert f"FLASHINFER_WORKSPACE_BASE={tmp_path / 'scratch' / 'cache'}" in out
+    assert "GG_LAYOUT=a6000" in out
+    out = run(["bash", "-c", script], tmp_path, {"VLLM_USE_FLASHINFER_SAMPLER": "1"}).stdout
+    assert "VLLM_USE_FLASHINFER_SAMPLER=1" in out.splitlines()
 
 
 # -- dry runs ---------------------------------------------------------------------------
@@ -204,6 +221,90 @@ def test_stage2_job_layout(tmp_path):
     assert f"judge.base_url=http://127.0.0.1:{ports[2]}" in py
     assert f"oracle.base_url=http://127.0.0.1:{ports[0]}" in py
     assert py.rstrip().endswith("--set n_selection=2")
+
+
+def _server(line):
+    """(GPU ids, utilization, max_model_len, tensor-parallel size, max_num_seqs) of a server."""
+
+    def flag(name):
+        m = re.search(rf"--{name} (\S+)", line)
+        return m and m.group(1)
+
+    return (re.search(r"CUDA_VISIBLE_DEVICES=(\S+)", line).group(1),
+            flag("gpu-memory-utilization"), flag("max-model-len"),
+            flag("tensor-parallel-size"), flag("max-num-seqs"))  # fmt: skip
+
+
+# layout -> GPUs requested, then the attacker, defender and judge servers
+LAYOUTS = {
+    "a6000": (2, ("0", "0.45", "4096", "1", None), ("0", "0.45", "4096", "1", None),
+              ("1", "0.85", "4096", "1", None)),
+    "split": (4, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
+              ("2,3", "0.90", "8192", "2", "32")),
+    "split3": (3, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
+               ("2", "0.95", "4096", "1", "32")),
+}  # fmt: skip
+SWEEP_ENV = {"SWEEP_KEY": "tau", "SWEEP_VALUES": "0.6 0.8"}
+
+
+@pytest.mark.parametrize("job", ["stage2", "stage2_sweep"])
+@pytest.mark.parametrize("layout", sorted(LAYOUTS))
+def test_stage2_layouts(layout, job, tmp_path):
+    n_gpus, *servers = LAYOUTS[layout]
+    env = {"GG_LAYOUT": layout, "GG_GPU_TYPE": "a5000", **SWEEP_ENV}
+    res = run(["bash", str(ILAB / "submit.sh"), job], tmp_path, env)
+    tokens = shlex.split(res.stdout.strip().lstrip("+"))
+    assert tokens[:3] == ["sbatch", "-G", f"a5000:{n_gpus}"], res.stderr
+    assert f"--export=ALL,GG_LAYOUT={layout}" in tokens and not cpu_requests(res.stdout)
+
+    out = _job_dry_run(job, tmp_path, env)
+    lines = _vllm_lines(out)
+    models = ("Llama-3.1-8B-Instruct", "Qwen2.5-7B-Instruct", "gemma-2-9b-it")
+    assert all(m in line for m, line in zip(models, lines, strict=True))
+    assert [_server(line) for line in lines] == servers
+    assert {g for s in servers for g in s[0].split(",")} == {str(i) for i in range(n_gpus)}
+    # each role talks to its own server, the oracle to the attacker's
+    ports = [re.search(r"--port (\d+)", line).group(1) for line in lines]
+    (py,) = [line for line in out.splitlines() if "run_stage2.py" in line]
+    for role, port in zip(("attacker", "defender", "judge", "oracle"), [*ports, ports[0]],
+                          strict=True):  # fmt: skip
+        assert f"{role}.base_url=http://127.0.0.1:{port}" in shlex.split(py)
+
+
+def test_split_layout_maps_through_job_allocation(tmp_path):
+    env = {"GG_LAYOUT": "split", "CUDA_VISIBLE_DEVICES": "4,5,6,7"}
+    lines = _vllm_lines(_job_dry_run("stage2", tmp_path, env))
+    assert [_server(line)[0] for line in lines] == ["4", "5", "6,7"]
+    env["CUDA_VISIBLE_DEVICES"] = "4,5"  # too few GPUs: fail, do not share one
+    res = run(["bash", str(ILAB / "jobs" / "stage2.sbatch")], tmp_path, env)
+    assert res.returncode != 0 and "the job only has GPUs '4,5'" in res.stderr
+
+
+def test_context_length_overrides_and_long_k(tmp_path):
+    def lengths(job, env):
+        return [_server(x)[2] for x in _vllm_lines(_job_dry_run(job, tmp_path, env))]
+
+    k = {"SWEEP_KEY": "k", "SWEEP_VALUES": "5 10 20", "GG_LAYOUT": "split"}
+    assert lengths("stage2_sweep", {**k, "SLURM_ARRAY_TASK_ID": "1"}) == ["8192"] * 3
+    assert lengths("stage2_sweep", {**k, "SLURM_ARRAY_TASK_ID": "2"}) == ["16384", "16384", "8192"]
+    own = {"GG_PLAYER_MAX_LEN": "6000", "GG_JUDGE_MAX_LEN": "7000"}
+    for layout in LAYOUTS:
+        assert lengths("stage2", {**own, "GG_LAYOUT": layout}) == ["6000", "6000", "7000"]
+
+
+def test_unknown_layout_and_stage3_unaffected(tmp_path):
+    for script in (["submit.sh", "stage2"], ["jobs/stage2.sbatch"]):
+        res = run(["bash", str(ILAB / script[0]), *script[1:]], tmp_path, {"GG_LAYOUT": "nope"})
+        assert res.returncode != 0 and "unknown GG_LAYOUT 'nope'" in res.stderr
+        assert "run_stage2.py" not in res.stdout and "sbatch" not in res.stdout
+    res = run(["bash", str(ILAB / "submit.sh"), "stage3"], tmp_path, {"GG_LAYOUT": "split"})
+    assert res.stdout.startswith("+ sbatch -G a6000:3 ") and "only affects stage2" in res.stderr
+    env = {"STAGE2_RUN": "/r/s"}
+    plain, split = (
+        [_server(x) for x in _vllm_lines(_job_dry_run("stage3", tmp_path, {**env, **extra}))]
+        for extra in ({}, {"GG_LAYOUT": "split"})
+    )
+    assert plain == split and [s[2] for s in plain] == ["4096"] * 3
 
 
 def test_stage2_sweep_job_picks_value(tmp_path):
@@ -348,6 +449,12 @@ def test_job_models_are_listed():
     for path in SBATCH_FILES:
         for model in re.findall(r"start_vllm \w+ (\S+/\S+)", path.read_text()):
             assert model in listed, (path.name, model)
+    # Stage 2 models live in serve.sh and must be the ones its config talks to
+    served = dict(re.findall(r"local (attacker|defender|judge)=(\S+/\S+)",
+                             (ILAB / "serve.sh").read_text()))  # fmt: skip
+    cfg = load_config(ROOT / "configs" / "stage2_ilab.yaml")
+    assert served == {r: getattr(cfg, r).model for r in ("attacker", "defender", "judge")}
+    assert set(served.values()) <= listed
 
 
 def test_stage2_ilab_with_urls_validates():

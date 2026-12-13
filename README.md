@@ -144,12 +144,19 @@ ilab/submit.sh stage2 --set n_selection=2 --set n_eval=2 --set do_max_rounds=2
 STAGE2_RUN=$GG_SCRATCH/results/stage2_<ts> ilab/submit.sh stage3_tiny   # ~1 h
 ```
 
-### R3 — Stage 2 and sweeps (2 GPUs each)
+### R3 — Stage 2 and sweeps (2 x 48 GB GPUs each, or 4 x 24 GB)
 
 ```bash
 ilab/submit.sh stage2                                                  # time limit 2 days
 SWEEP_KEY=k   SWEEP_VALUES="1 5 10 20"        ilab/submit.sh stage2_sweep
 SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
+```
+
+If the A6000s are booked, run Stage 2 on 24 GB GPUs (layouts and limits in
+[ilab/README.md](ilab/README.md)):
+
+```bash
+GG_GPU_TYPE=a5000 GG_LAYOUT=split bash ilab/submit.sh stage2           # 4 GPUs, one model each
 ```
 
 Expected time per run ≈ the pilot's `estimated_wall_hours_games_only` plus oracle and judge
@@ -248,7 +255,8 @@ GPU tests are marked `gpu` and skip without CUDA; on iLab they run inside
   `VLLM_VERSION=x.y.z bash ilab/setup_env.sh`.
 - **Gated models (401/403)**: accept the Llama 3.1 and Gemma 2 licenses on Hugging Face and
   `huggingface-cli login` on the login node before `ilab/download_models.sh`.
-- **Gemma 2 errors in vLLM**: set `VLLM_ATTENTION_BACKEND=FLASHINFER` (note in `ilab/serve.sh`).
+- **vLLM fails with a ninja / FlashInfer build error**: source `ilab/env.sh`, which turns off
+  the FlashInfer sampler (`VLLM_USE_FLASHINFER_SAMPLER=0`); do not force its attention backend.
 - **Judge κ < 0.7** (`verified` column): use `--set payoff_mode=exact`; report it as a caveat.
 - **Ollama's gemma runner grows until the disk fills (16 GB Mac)**: `ollama stop gemma2:9b`,
   then continue with `scripts/run_stage2.py --resume <run>` or `scripts/rejudge.py --resume

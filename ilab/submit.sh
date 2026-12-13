@@ -4,6 +4,8 @@
 #   ilab/submit.sh JOB [job args...]        JOB = check_gpu | stage2 | stage2_sweep |
 #                                                 stage3_tiny | stage3
 #   GG_GPU_TYPE=a6000 (default)   GG_MAIL=you@rutgers.edu (optional)   GG_DRY_RUN=1 (print only)
+#   GG_LAYOUT=a6000 (default) | split | split3: stage2 and stage2_sweep on 2 x 48 GB, 4 x 24 GB
+#   or 3 x 24 GB GPUs, e.g. GG_GPU_TYPE=a5000 GG_LAYOUT=split ilab/submit.sh stage2
 #   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8" ilab/submit.sh stage2_sweep
 #   STAGE2_RUN=$GG_RESULTS_ROOT/stage2_<ts> ilab/submit.sh stage3
 #   WARM_START=1 ilab/submit.sh stage3        (before Stage 2 finishes; later merge with
@@ -11,7 +13,7 @@
 set -euo pipefail
 
 usage() {
-    sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
     cat <<'HELP'
 
 GPU type names differ per cluster. To list the GPU features of each node, run:
@@ -28,11 +30,21 @@ fi
 job="$1"
 shift
 
+export GG_LAYOUT="${GG_LAYOUT:-a6000}"
+case "$GG_LAYOUT" in
+    a6000) stage2_gpus=2 ;;
+    split) stage2_gpus=4 ;;
+    split3) stage2_gpus=3 ;;
+    *)
+        echo "unknown GG_LAYOUT '$GG_LAYOUT'; choose one of: a6000 split split3" >&2
+        exit 2
+        ;;
+esac
+
 gpus_for() {
     case "$1" in
         check_gpu) echo 1 ;;
-        stage2) echo 2 ;;
-        stage2_sweep) echo 2 ;;
+        stage2 | stage2_sweep) echo "$stage2_gpus" ;;
         stage3_tiny) echo 1 ;;
         stage3) echo 3 ;;
         *) return 1 ;;
@@ -69,6 +81,14 @@ cmd=(sbatch -G "${GG_GPU_TYPE:-a6000}:$n_gpus"
 if [ -n "${GG_MAIL:-}" ]; then
     cmd+=("--mail-type=END,FAIL" "--mail-user=$GG_MAIL")
 fi
+case "$job" in
+    stage2 | stage2_sweep) cmd+=("--export=ALL,GG_LAYOUT=$GG_LAYOUT") ;;
+    *)
+        if [ "$GG_LAYOUT" != "a6000" ]; then
+            echo "note: GG_LAYOUT=$GG_LAYOUT only affects stage2 and stage2_sweep, not $job" >&2
+        fi
+        ;;
+esac
 cmd+=(${array[@]+"${array[@]}"} "$script" "$@")
 
 if [ "$GG_DRY_RUN" = "1" ]; then

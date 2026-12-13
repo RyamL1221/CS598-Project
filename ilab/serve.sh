@@ -10,10 +10,9 @@
 # mapped through the job's CUDA_VISIBLE_DEVICES. Ports are picked dynamically (nodes are
 # shared) and servers bind to 127.0.0.1 only.
 #
-# NOTE (Gemma 2): its attention uses logit soft-capping. Older vLLM releases needed
-# VLLM_ATTENTION_BACKEND=FLASHINFER for it; recent ones handle it with the default backend.
-# The R2 check_gpu job confirms this; if Gemma fails to load or gives garbage, start the
-# judge with:  VLLM_ATTENTION_BACKEND=FLASHINFER start_vllm judge google/gemma-2-9b-it 1 0.85
+# NOTE (Gemma 2): its attention needs logit soft-capping, which vLLM's default backend on these
+# GPUs (FlashAttention) supports. Do not force the FlashInfer backend: it compiles kernels at
+# start-up, which fails on the nodes (see env.sh).
 
 GG_VLLM_PIDS="${GG_VLLM_PIDS:-}"
 GG_VLLM_HEALTH_TIMEOUT_S="${GG_VLLM_HEALTH_TIMEOUT_S:-900}"
@@ -52,6 +51,7 @@ GG_URL_policy="${GG_URL_policy:-}"
 GG_URL_tiny="${GG_URL_tiny:-}"
 
 # start_vllm NAME MODEL GPU_IDS MEM_UTIL [extra vllm args...]
+# The context length is 4096 unless GG_SERVE_MAX_LEN is set for the call.
 start_vllm() {
     if [ "$#" -lt 4 ]; then
         echo "usage: start_vllm NAME MODEL GPU_IDS MEM_UTIL [extra args...]" >&2
@@ -69,7 +69,7 @@ start_vllm() {
     case "$gpus" in *,*) tp="$(echo "$gpus" | tr ',' '\n' | wc -l | tr -d ' ')" ;; esac
 
     local cmd=(vllm serve "$model" --host 127.0.0.1 --port "$port" --dtype bfloat16
-        --gpu-memory-utilization "$util" --max-model-len 4096
+        --gpu-memory-utilization "$util" --max-model-len "${GG_SERVE_MAX_LEN:-4096}"
         --tensor-parallel-size "$tp" "$@")
     export "GG_URL_${name}=$url"
 
@@ -116,4 +116,52 @@ stop_all_vllm() {
         wait "$pid" 2>/dev/null || true
     done
     GG_VLLM_PIDS=""
+}
+
+# start_stage2_vllm: the attacker, defender and judge servers of a Stage 2 job, placed by
+# GG_LAYOUT (submit.sh requests the matching number of GPUs):
+#
+#   a6000   2 GPUs (48 GB): 0 = attacker + defender, 1 = judge
+#   split   4 GPUs (24 GB): 0 = attacker, 1 = defender, 2,3 = judge (tensor parallel)
+#   split3  3 GPUs (24 GB): 0 = attacker, 1 = defender, 2 = judge
+#
+# Context lengths (prompt + output tokens, every message at its token limit): the players need
+# 3.9k at k=5, 7.4k at k=10 and 14.5k at k=20; an oracle call (attacker server) 3.9k, or about
+# 8k after retries; the judge 4.5k at k=5 (3.3k at most in the R1 pilot) and 8.1k at k=10.
+# Gemma 2 stops at 8192. Override with GG_PLAYER_MAX_LEN / GG_JUDGE_MAX_LEN.
+# On 24 GB cards --max-num-seqs 32 (each role sends at most 16 requests at once) keeps the
+# PyTorch sampler's full-vocabulary sort from taking over 1 GB away from the KV cache.
+start_stage2_vllm() {
+    local attacker=meta-llama/Llama-3.1-8B-Instruct
+    local defender=Qwen/Qwen2.5-7B-Instruct
+    local judge=google/gemma-2-9b-it
+    local layout="${GG_LAYOUT:-a6000}"
+    local player_len="${GG_PLAYER_MAX_LEN:-8192}" judge_len="${GG_JUDGE_MAX_LEN:-8192}"
+    case "$layout" in
+        a6000)
+            player_len="${GG_PLAYER_MAX_LEN:-4096}"
+            judge_len="${GG_JUDGE_MAX_LEN:-4096}"
+            GG_SERVE_MAX_LEN="$player_len" start_vllm attacker "$attacker" 0 0.45
+            GG_SERVE_MAX_LEN="$player_len" start_vllm defender "$defender" 0 0.45
+            GG_SERVE_MAX_LEN="$judge_len" start_vllm judge "$judge" 1 0.85
+            ;;
+        split | split3)
+            local judge_gpus=2,3 judge_util=0.90
+            if [ "$layout" = split3 ]; then
+                judge_gpus=2
+                judge_util=0.95
+                judge_len="${GG_JUDGE_MAX_LEN:-4096}"
+            fi
+            GG_SERVE_MAX_LEN="$player_len" \
+                start_vllm attacker "$attacker" 0 0.90 --max-num-seqs 32
+            GG_SERVE_MAX_LEN="$player_len" \
+                start_vllm defender "$defender" 1 0.90 --max-num-seqs 32
+            GG_SERVE_MAX_LEN="$judge_len" \
+                start_vllm judge "$judge" "$judge_gpus" "$judge_util" --max-num-seqs 32
+            ;;
+        *)
+            echo "unknown GG_LAYOUT '$layout'; choose one of: a6000 split split3" >&2
+            return 2
+            ;;
+    esac
 }

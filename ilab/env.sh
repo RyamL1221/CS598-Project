@@ -35,11 +35,19 @@ export XDG_CACHE_HOME="$GG_SCRATCH/cache"
 export PIP_CACHE_DIR="$GG_SCRATCH/cache/pip"
 export TRITON_CACHE_DIR="$GG_SCRATCH/cache/triton"
 export VLLM_CACHE_ROOT="$GG_SCRATCH/cache/vllm"
+# The nodes have no CUDA compiler (nvcc) matching vLLM's torch, so nothing may build kernels at
+# start-up. FlashInfer JIT-compiles its sampler: use vLLM's PyTorch sampler instead. Its
+# all-reduce (tensor parallelism on newer GPUs) would compile too: use NCCL. Both can be
+# overridden. Any cache FlashInfer still writes goes to $GG_SCRATCH/cache/.cache/flashinfer.
+export VLLM_USE_FLASHINFER_SAMPLER="${VLLM_USE_FLASHINFER_SAMPLER:-0}"
+export VLLM_ALLREDUCE_USE_FLASHINFER="${VLLM_ALLREDUCE_USE_FLASHINFER:-0}"
+export FLASHINFER_WORKSPACE_BASE="$GG_SCRATCH/cache"
 export TMPDIR="$GG_SCRATCH/tmp"
 export GG_RESULTS_ROOT="$GG_SCRATCH/results"
 export GG_LOG_DIR="$GG_SCRATCH/logs"
 export PYTHONUNBUFFERED=1
 export GG_DRY_RUN="${GG_DRY_RUN:-0}"
+export GG_LAYOUT="${GG_LAYOUT:-a6000}"  # Stage 2 GPU layout: a6000 | split | split3 (serve.sh)
 
 mkdir -p "$HF_HOME" "$XDG_CACHE_HOME" "$PIP_CACHE_DIR" "$TRITON_CACHE_DIR" "$VLLM_CACHE_ROOT" \
     "$TMPDIR" "$GG_RESULTS_ROOT" "$GG_LOG_DIR"

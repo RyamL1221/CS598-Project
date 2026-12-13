@@ -33,7 +33,7 @@ node first.
    sinfo -o "%25N %50f"            # find the GPU type name; default GG_GPU_TYPE=a6000
    ilab/submit.sh check_gpu
    ```
-   If Gemma 2 misbehaves in later jobs, see the attention-backend note in `ilab/serve.sh`.
+   On a 24 GB node: `GG_GPU_TYPE=a5000 ilab/submit.sh check_gpu`.
 7. **Smoke runs**:
    ```bash
    ilab/submit.sh stage2 --set n_selection=2 --set n_eval=2 --set do_max_rounds=2
@@ -48,6 +48,15 @@ node first.
    STAGE2_RUN=... IMPORT_FROM=<warm stage3 run> ilab/submit.sh stage3   # merge it later
    ```
    Optional: `export GG_MAIL=<netid>@rutgers.edu` for end/fail emails.
+   **Stage 2 on 24 GB GPUs** (when the A6000s are booked): one model per GPU, set by
+   `GG_LAYOUT`. It works for `stage2` and `stage2_sweep`; Stage 3 still needs 48 GB GPUs.
+   ```bash
+   GG_GPU_TYPE=a5000 GG_LAYOUT=split bash ilab/submit.sh stage2        # 4 GPUs, e.g. rlab6
+   GG_GPU_TYPE=<type> GG_LAYOUT=split3 bash ilab/submit.sh stage2      # 3 GPUs, e.g. rlab1
+   GG_GPU_TYPE=a5000 GG_LAYOUT=split SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" \
+     bash ilab/submit.sh stage2_sweep
+   ```
+   `sinfo -N -o "%N %G"` prints the exact GPU type name of each node.
 9. **Monitor**: `squeue --me`, `scancel <jobid>`, logs in `$GG_SCRATCH/logs/`
    (`<job>_<id>.out/.err`; vLLM server logs in `$GG_SCRATCH/logs/<id>/vllm_<role>.log`).
 10. **Copy results to the Mac** (run on the Mac):
@@ -56,7 +65,27 @@ node first.
     #   --dry-run to preview, --with-adapters to include LoRA weights
     ```
 
-GPU layouts: **stage2** GPU 0 attacker + defender (0.45 each), GPU 1 judge (0.85); the oracle
-reuses the attacker server. **stage3** GPU 0 attacker + defender with LoRA, GPU 1 judge,
+Stage 2 layouts (the oracle reuses the attacker server):
+
+| `GG_LAYOUT` | GPUs | Attacker | Defender | Judge | Context: players / judge |
+|---|---|---|---|---|---|
+| `a6000` (default) | 2 x 48 GB | GPU 0 (0.45) | GPU 0 (0.45) | GPU 1 (0.85) | 4096 / 4096 |
+| `split` | 4 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPUs 2,3 (0.90, tensor parallel) | 8192 / 8192 |
+| `split3` | 3 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPU 2 (0.95) | 8192 / 4096 |
+
+A request longer than the context is refused: the game or oracle call is logged as an error,
+and a game whose judgment fails is left out of the payoffs. At `k=5`, games fit in every
+layout (the longest judge call in the R1 pilot was 3.3k tokens), but with 4096 an oracle call
+can fail when it has to retry or late in a long run. For larger `k`:
+- sweeping `k` above 10 gives the players 16384 automatically in `split` and `split3`; with
+  `a6000`, set `GG_PLAYER_MAX_LEN=16384 GG_JUDGE_MAX_LEN=8192`;
+- do not sweep `k` above 5 with `split3`, whose judge only has 4096;
+- Gemma 2 cannot go past 8192, so the longest `k=20` games cannot be judged in any layout.
+
+FlashInfer compiles GPU kernels when vLLM starts, and the nodes have no matching `nvcc`.
+`ilab/env.sh` therefore uses vLLM's PyTorch sampler (`VLLM_USE_FLASHINFER_SAMPLER=0`) and the
+default attention backend, which supports Gemma 2.
+
+Other jobs: **stage3** GPU 0 attacker + defender with LoRA, GPU 1 judge,
 GPU 2 training. **stage3_tiny** and **check_gpu**: 1 GPU. Ports are picked per job and bound
 to 127.0.0.1.

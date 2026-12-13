@@ -164,14 +164,15 @@ step "g. 16 figures plus summary.md, index.md, numbers.json/csv" count_figs
 # -- (h) iLab job scripts --------------------------------------------------------------------
 ilab_env=(env -i "PATH=$PATH" "HOME=$tmp" "GG_ROOT=$root" "GG_SCRATCH=$tmp/scratch" GG_DRY_RUN=1)
 mkdir -p "$tmp/scratch"
-ilab_job() {  # ilab_job JOB GPUS [VAR=VALUE ...]
+ilab_job() {  # ilab_job JOB [TYPE:]GPUS [VAR=VALUE ...]
     local job="$1" gpus="$2"
+    case "$gpus" in *:*) ;; *) gpus="a6000:$gpus" ;; esac
     shift 2
     local out
     out="$("${ilab_env[@]}" "$@" bash ilab/submit.sh "$job" --set seed=1)" || return 1
     echo "$out"
     case "$out" in
-        "+ sbatch -G a6000:$gpus "*"jobs/$job.sbatch --set seed=1") ;;
+        "+ sbatch -G $gpus "*"jobs/$job.sbatch --set seed=1") ;;
         *) echo "unexpected submit command for $job"; return 1 ;;
     esac
     # iLab rejects jobs that specify CPUs: only -G <type>:<n> and --mem may size a job
@@ -196,6 +197,10 @@ step "h. ilab check_gpu (1 GPU)" ilab_job check_gpu 1
 step "h. ilab stage2 (2 GPUs)" ilab_job stage2 2
 step "h. ilab stage2_sweep (2 GPUs, array)" ilab_job stage2_sweep 2 SWEEP_KEY=tau \
     "SWEEP_VALUES=0.6 0.8"
+step "h. ilab stage2 (4 x 24 GB, split)" ilab_job stage2 a5000:4 GG_GPU_TYPE=a5000 GG_LAYOUT=split
+step "h. ilab stage2 (3 x 24 GB, split3)" ilab_job stage2 a5000:3 GG_GPU_TYPE=a5000 GG_LAYOUT=split3
+step "h. ilab stage2_sweep (4 x 24 GB, split)" ilab_job stage2_sweep a5000:4 GG_GPU_TYPE=a5000 \
+    GG_LAYOUT=split SWEEP_KEY=tau "SWEEP_VALUES=0.6 0.8"
 step "h. ilab stage3_tiny (1 GPU)" ilab_job stage3_tiny 1 "STAGE2_RUN=$stage2"
 step "h. ilab stage3 (3 GPUs)" ilab_job stage3 3 "STAGE2_RUN=$stage2"
 

@@ -3,7 +3,8 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --mem=96G
 # Array job: SWEEP_KEY and SWEEP_VALUES (space-separated) come from the environment; task i
-# runs stage 2 with --set SWEEP_KEY=<i-th value>. submit.sh sets --array and -G <type>:2.
+# runs stage 2 with --set SWEEP_KEY=<i-th value>. submit.sh sets --array and -G
+# (2 GPUs; 4 or 3 with GG_LAYOUT=split / split3, see start_stage2_vllm in ilab/serve.sh).
 #   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
 set -euo pipefail
 source "${GG_ROOT:-${SLURM_SUBMIT_DIR:-.}}/ilab/env.sh"
@@ -24,9 +25,11 @@ fi
 value="${values[$task]}"
 echo "sweep: $SWEEP_KEY=$value (task $task of ${#values[@]})"
 
-start_vllm attacker meta-llama/Llama-3.1-8B-Instruct 0 0.45
-start_vllm defender Qwen/Qwen2.5-7B-Instruct 0 0.45
-start_vllm judge google/gemma-2-9b-it 1 0.85
+# k > 10 needs longer contexts than the 24 GB layouts' default 8192 (14.5k tokens at k=20).
+if [ "$SWEEP_KEY" = k ] && [ "$GG_LAYOUT" != a6000 ] && [ "$value" -gt 10 ]; then
+    export GG_PLAYER_MAX_LEN="${GG_PLAYER_MAX_LEN:-16384}"
+fi
+start_stage2_vllm
 
 run_cmd python scripts/run_stage2.py --config configs/stage2_ilab.yaml \
     --results-root "$GG_RESULTS_ROOT" \
