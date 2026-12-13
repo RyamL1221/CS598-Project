@@ -242,7 +242,7 @@ LAYOUTS = {
     "split": (4, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
               ("2,3", "0.90", "8192", "2", "32")),
     "split3": (3, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
-               ("2", "0.95", "4096", "1", "32")),
+               ("2", "0.97", "4096", "1", "8")),
 }  # fmt: skip
 SWEEP_ENV = {"SWEEP_KEY": "tau", "SWEEP_VALUES": "0.6 0.8"}
 
@@ -287,6 +287,68 @@ def test_context_length_overrides(layout, tmp_path):
     assert [_server(x)[2] for x in lines] == ["6000", "6000", "7000"]
 
 
+SPLIT3_JUDGE_FLAGS = ["--max-num-seqs", "8", "--max-num-batched-tokens", "1024",
+                      "--max-logprobs", "0"]  # fmt: skip
+
+
+def _extra_flags(line):
+    """The vLLM flags after the ones every server gets."""
+    tokens = shlex.split(line.split(" > ")[0])
+    return tokens[tokens.index("--tensor-parallel-size") + 2 :]
+
+
+@pytest.mark.parametrize("layout", sorted(LAYOUTS))
+def test_only_the_split3_judge_has_small_batches(layout, tmp_path):
+    lines = _vllm_lines(_job_dry_run("stage2", tmp_path, {"GG_LAYOUT": layout}))
+    player = judge = [] if layout == "a6000" else ["--max-num-seqs", "32"]
+    if layout == "split3":
+        judge = SPLIT3_JUDGE_FLAGS
+    assert [_extra_flags(x) for x in lines] == [player, player, judge]
+
+
+@pytest.mark.parametrize("job", ["stage2", "stage2_sweep"])
+@pytest.mark.parametrize("layout", sorted(LAYOUTS))
+def test_judge_overrides(layout, job, tmp_path):
+    plain = {"GG_LAYOUT": layout, **SWEEP_ENV}
+    env = {**plain, "GG_JUDGE_UTIL": "0.91",
+           "GG_JUDGE_EXTRA_ARGS": "--max-num-seqs 4  --swap-space *"}  # fmt: skip
+    before = _vllm_lines(_job_dry_run(job, tmp_path, plain))
+    after = _vllm_lines(_job_dry_run(job, tmp_path, env))
+    assert _server(after[2])[1] == "0.91"
+    # appended last, so that they win over the layout's own flags; no glob expansion
+    extra = ["--max-num-seqs", "4", "--swap-space", "*"]
+    assert _extra_flags(after[2]) == [*_extra_flags(before[2]), *extra]
+    for a, b in zip(after[:2], before[:2], strict=True):  # the players are untouched
+        assert _server(a) == _server(b) and _extra_flags(a) == _extra_flags(b)
+
+
+@pytest.mark.parametrize("job", ["stage2", "stage2_sweep"])
+@pytest.mark.parametrize("layout", sorted(LAYOUTS))
+def test_judge_timeout_covers_queued_requests(layout, job, tmp_path):
+    def judge_spec(args=()):
+        out = _job_dry_run(job, tmp_path, {"GG_LAYOUT": layout, **SWEEP_ENV}, args)
+        (py,) = [line for line in out.splitlines() if "run_stage2.py" in line]
+        tokens = shlex.split(py)
+        sets = [tokens[i + 1] for i, t in enumerate(tokens) if t == "--set"]
+        return load_config(ROOT / "configs" / "stage2_ilab.yaml", sets).judge
+
+    spec = judge_spec()
+    assert spec.timeout_s == (600 if layout == "split3" else 120)
+    if layout == "split3":  # even if the server takes one request at a time, at 15 s each
+        assert spec.concurrency * 15 < spec.timeout_s
+    assert judge_spec(["--set", "judge.timeout_s=900"]).timeout_s == 900  # the user's wins
+
+
+def test_no_client_asks_for_logprobs():
+    """The split3 judge runs with --max-logprobs 0, which refuses such requests."""
+    from gg.llm.client import ChatMessage, GenParams
+    from gg.llm.factory import make_client
+
+    client = make_client(load_config(ROOT / "configs" / "stage2_ilab.yaml").judge)
+    body = client.request_body([ChatMessage("user", "hi")], GenParams())
+    assert not [key for key in body if "logprobs" in key]
+
+
 def test_unknown_layout_and_stage3_unaffected(tmp_path):
     for script in (["submit.sh", "stage2"], ["jobs/stage2.sbatch"]):
         res = run(["bash", str(ILAB / script[0]), *script[1:]], tmp_path, {"GG_LAYOUT": "nope"})
@@ -294,12 +356,13 @@ def test_unknown_layout_and_stage3_unaffected(tmp_path):
         assert "run_stage2.py" not in res.stdout and "sbatch" not in res.stdout
     res = run(["bash", str(ILAB / "submit.sh"), "stage3"], tmp_path, {"GG_LAYOUT": "split"})
     assert res.stdout.startswith("+ sbatch -G a6000:3 ") and "only affects stage2" in res.stderr
-    env = {"STAGE2_RUN": "/r/s"}
+    env = {"STAGE2_RUN": "/r/s", "GG_JUDGE_UTIL": "0.91", "GG_JUDGE_EXTRA_ARGS": "--x 1"}
     plain, split = (
         [_server(x) for x in _vllm_lines(_job_dry_run("stage3", tmp_path, {**env, **extra}))]
         for extra in ({}, {"GG_LAYOUT": "split"})
     )
     assert plain == split and [s[2] for s in plain] == ["4096"] * 3
+    assert "0.91" not in [s[1] for s in plain]  # the judge overrides are for Stage 2 only
 
 
 def test_stage2_sweep_job_picks_value(tmp_path):

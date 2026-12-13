@@ -191,6 +191,20 @@ ilab_job() {  # ilab_job JOB [TYPE:]GPUS [VAR=VALUE ...]
     out="$("${ilab_env[@]}" "$@" SLURM_ARRAY_TASK_ID=0 bash "ilab/jobs/$job.sbatch" --set seed=1)" \
         || return 1
     echo "$out"
+    # the split3 judge gets small batches and a long client timeout, no other layout does
+    local split3=0
+    case " $* " in *" GG_LAYOUT=split3 "*) split3=1 ;; esac
+    if [ "$(grep -c -- "gemma-2-9b-it .*--max-num-seqs 8 --max-num-batched-tokens 1024" <<<"$out")" \
+        != "$split3" ] || [ "$(grep -c -- "judge.timeout_s=600" <<<"$out")" != "$split3" ]; then
+        echo "wrong judge server flags or client timeout for $job $*"
+        return 1
+    fi
+    case " $* " in
+        *" GG_JUDGE_UTIL="*)
+            grep -qE -- "gemma-2-9b-it .*--gpu-memory-utilization 0.93 .* --max-num-seqs 4 >" \
+                <<<"$out" || { echo "judge overrides did not reach the server"; return 1; }
+            ;;
+    esac
     case "$job" in
         check_gpu) grep -q "llm_smoke.py" <<<"$out" ;;
         stage2) grep -q "run_stage2.py" <<<"$out" && grep -q "vllm serve" <<<"$out" ;;
@@ -204,6 +218,8 @@ step "h. ilab stage2_sweep (2 GPUs, array)" ilab_job stage2_sweep 2 SWEEP_KEY=ta
     "SWEEP_VALUES=0.6 0.8"
 step "h. ilab stage2 (4 x 24 GB, split)" ilab_job stage2 a5000:4 GG_GPU_TYPE=a5000 GG_LAYOUT=split
 step "h. ilab stage2 (3 x 24 GB, split3)" ilab_job stage2 a5000:3 GG_GPU_TYPE=a5000 GG_LAYOUT=split3
+step "h. ilab stage2 (split3) with judge overrides" ilab_job stage2 a5000:3 GG_GPU_TYPE=a5000 \
+    GG_LAYOUT=split3 GG_JUDGE_UTIL=0.93 "GG_JUDGE_EXTRA_ARGS=--max-num-seqs 4"
 step "h. ilab stage2_sweep (4 x 24 GB, split)" ilab_job stage2_sweep a5000:4 GG_GPU_TYPE=a5000 \
     GG_LAYOUT=split SWEEP_KEY=tau "SWEEP_VALUES=0.6 0.8"
 step "h. ilab stage2 with GG_TIME" ilab_job stage2 a5000:4 GG_GPU_TYPE=a5000 GG_LAYOUT=split \

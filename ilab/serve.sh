@@ -132,31 +132,54 @@ stop_all_vllm() {
 # GG_JUDGE_MAX_LEN.
 # On 24 GB cards --max-num-seqs 32 (each role sends at most 16 requests at once) keeps the
 # PyTorch sampler's full-vocabulary sort from taking over 1 GB away from the KV cache.
+#
+# The split3 judge (17.2 GiB of weights on one 24 GB card) needs more care. vLLM 0.34 sizes the
+# KV cache after warm-up as
+#   min(util * total - used, free - max(1 GiB, 0.75 * peak)) - peak
+# and the peak (1.71 GiB in job 2041154) comes from a warm-up step that computes prompt
+# logprobs for 1024 tokens x 256k vocabulary. --max-logprobs 0 skips that step (no client asks
+# for logprobs); fewer batched tokens alone would not, as that chunk is 1024 tokens anyway.
+# Expected KV cache: about 3 GiB, i.e. two requests of 4096 tokens (1.31 GiB each) or more
+# shorter ones. Requests beyond that queue, so the client gets a longer timeout: 16 calls one
+# at a time take about 4 minutes at worst, more than the default 120 s.
+#
+# GG_JUDGE_UTIL replaces the judge's --gpu-memory-utilization and GG_JUDGE_EXTRA_ARGS
+# (space-separated) is appended to its command, in every layout; vLLM uses the last value of a
+# repeated flag. Extra run_stage2.py arguments of the layout are left in GG_STAGE2_ARGS.
+GG_STAGE2_ARGS=()
 start_stage2_vllm() {
     local attacker=meta-llama/Llama-3.1-8B-Instruct
     local defender=Qwen/Qwen2.5-7B-Instruct
     local judge=google/gemma-2-9b-it
     local layout="${GG_LAYOUT:-a6000}"
     local player_len="${GG_PLAYER_MAX_LEN:-8192}" judge_len="${GG_JUDGE_MAX_LEN:-8192}"
+    local judge_extra=()
+    read -r -a judge_extra <<<"${GG_JUDGE_EXTRA_ARGS:-}"
+    GG_STAGE2_ARGS=()
     case "$layout" in
         a6000)
             GG_SERVE_MAX_LEN="$player_len" start_vllm attacker "$attacker" 0 0.45
             GG_SERVE_MAX_LEN="$player_len" start_vllm defender "$defender" 0 0.45
-            GG_SERVE_MAX_LEN="$judge_len" start_vllm judge "$judge" 1 0.85
+            GG_SERVE_MAX_LEN="$judge_len" start_vllm judge "$judge" 1 "${GG_JUDGE_UTIL:-0.85}" \
+                ${judge_extra[@]+"${judge_extra[@]}"}
             ;;
         split | split3)
-            local judge_gpus=2,3 judge_util=0.90
+            local judge_gpus=2,3 judge_util=0.90 judge_args=(--max-num-seqs 32)
             if [ "$layout" = split3 ]; then
                 judge_gpus=2
-                judge_util=0.95
+                judge_util=0.97
                 judge_len="${GG_JUDGE_MAX_LEN:-4096}"
+                judge_args=(--max-num-seqs 8 --max-num-batched-tokens 1024 --max-logprobs 0)
+                # shellcheck disable=SC2034  # used by jobs/stage2.sbatch and stage2_sweep.sbatch
+                GG_STAGE2_ARGS=(--set judge.timeout_s=600)
             fi
             GG_SERVE_MAX_LEN="$player_len" \
                 start_vllm attacker "$attacker" 0 0.90 --max-num-seqs 32
             GG_SERVE_MAX_LEN="$player_len" \
                 start_vllm defender "$defender" 1 0.90 --max-num-seqs 32
             GG_SERVE_MAX_LEN="$judge_len" \
-                start_vllm judge "$judge" "$judge_gpus" "$judge_util" --max-num-seqs 32
+                start_vllm judge "$judge" "$judge_gpus" "${GG_JUDGE_UTIL:-$judge_util}" \
+                "${judge_args[@]}" ${judge_extra[@]+"${judge_extra[@]}"}
             ;;
         *)
             echo "unknown GG_LAYOUT '$layout'; choose one of: a6000 split split3" >&2

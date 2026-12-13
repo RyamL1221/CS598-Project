@@ -33,5 +33,6 @@ run_cmd python scripts/run_stage2.py --config configs/stage2_ilab.yaml \
     --set "defender.base_url=$GG_URL_defender" \
     --set "judge.base_url=$GG_URL_judge" \
     --set "oracle.base_url=$GG_URL_attacker" \
+    ${GG_STAGE2_ARGS[@]+"${GG_STAGE2_ARGS[@]}"} \
     --set "$SWEEP_KEY=$value" \
     "$@"

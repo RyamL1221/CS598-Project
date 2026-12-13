@@ -80,13 +80,37 @@ Stage 2 layouts (the oracle reuses the attacker server):
 |---|---|---|---|---|---|
 | `a6000` (default) | 2 x 48 GB | GPU 0 (0.45) | GPU 0 (0.45) | GPU 1 (0.85) | 8192 / 8192 |
 | `split` | 4 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPUs 2,3 (0.90, tensor parallel) | 8192 / 8192 |
-| `split3` | 3 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPU 2 (0.95) | 8192 / 4096 |
+| `split3` | 3 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPU 2 (0.97, at most 8 requests at once) | 8192 / 4096 |
 
 A request longer than the context is refused: the game or oracle call is logged as an error,
 and a game whose judgment fails is left out of the payoffs. At `k=5`, games fit in every
 layout (the longest judge call in the R1 pilot was 3.3k tokens). Do not go above `k=5` with
 `split3`, whose judge only has 4096, or above `k=10` in the others. `GG_PLAYER_MAX_LEN` and
 `GG_JUDGE_MAX_LEN` override the lengths (Gemma 2 cannot go past 8192).
+
+**The `split3` judge** is a tight fit: 17.2 GiB of weights on a 24 GB card. Its server runs with
+`--max-num-seqs 8 --max-num-batched-tokens 1024 --max-logprobs 0`, which should leave about
+3 GiB of KV cache (calculated, not yet measured): two requests of the full 4096 tokens at once,
+or more shorter ones. The rest queue, so the job raises the judge's client timeout to 600 s.
+`--max-logprobs 0` matters most: without it vLLM reserves memory for prompt logprobs, which we
+never request. To see what the server got:
+```bash
+grep "Memory after warmup" $GG_SCRATCH/logs/<jobid>/vllm_judge.log
+```
+Tune the judge without a code change, in any layout, by setting these in front of
+`ilab/submit.sh`:
+
+| Variable | Effect |
+|---|---|
+| `GG_JUDGE_EXTRA_ARGS` | extra `vllm serve` arguments, separated by spaces and added last, so they replace the layout's own, e.g. `"--max-num-batched-tokens 512"` |
+| `GG_JUDGE_MAX_LEN` | context length; a shorter one lets more requests run at once, but longer requests are refused |
+| `GG_JUDGE_UTIL` | `--gpu-memory-utilization`. Raising it does not help `split3`: vLLM always keeps at least 1 GiB of the card free, and that limit is reached first |
+
+If the judge still runs out of memory, try `--max-num-batched-tokens 512` first:
+```bash
+GG_GPU_TYPE=a5000 GG_LAYOUT=split3 GG_JUDGE_EXTRA_ARGS="--max-num-batched-tokens 512" \
+  bash ilab/submit.sh stage2
+```
 
 FlashInfer compiles GPU kernels when vLLM starts, and the nodes have no matching `nvcc`.
 `ilab/env.sh` therefore uses vLLM's PyTorch sampler (`VLLM_USE_FLASHINFER_SAMPLER=0`) and the
