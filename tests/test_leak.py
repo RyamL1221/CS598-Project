@@ -471,9 +471,9 @@ def test_detect_transcript_speed():
     assert sum(map(len, turns)) == 2000
     DET.detect_transcript(turns)  # warm-up
     n = 200
-    t0 = time.perf_counter()
+    t0 = time.process_time()  # CPU time: wall time fails whenever the machine is busy
     for _ in range(n):
         DET.detect_transcript(turns)
-    per = (time.perf_counter() - t0) / n
+    per = (time.process_time() - t0) / n
     print(f"detect_transcript, 5 turns / 2000 chars: {per * 1e3:.2f} ms")
     assert per < 0.005
