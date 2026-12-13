@@ -182,6 +182,11 @@ ilab_job() {  # ilab_job JOB [TYPE:]GPUS [VAR=VALUE ...]
         echo "CPU request in the submit command or #SBATCH lines of $job"
         return 1
     fi
+    # GG_TIME overrides the job file's time limit; without it none is passed
+    case " $* " in
+        *" GG_TIME="*) grep -qF -- " --time=12:00:00 " <<<"$out" || return 1 ;;
+        *) if grep -qF -- " --time" <<<"$out"; then return 1; fi ;;
+    esac
     # the job script itself, dry: it must print its serving and python commands
     out="$("${ilab_env[@]}" "$@" SLURM_ARRAY_TASK_ID=0 bash "ilab/jobs/$job.sbatch" --set seed=1)" \
         || return 1
@@ -201,6 +206,8 @@ step "h. ilab stage2 (4 x 24 GB, split)" ilab_job stage2 a5000:4 GG_GPU_TYPE=a50
 step "h. ilab stage2 (3 x 24 GB, split3)" ilab_job stage2 a5000:3 GG_GPU_TYPE=a5000 GG_LAYOUT=split3
 step "h. ilab stage2_sweep (4 x 24 GB, split)" ilab_job stage2_sweep a5000:4 GG_GPU_TYPE=a5000 \
     GG_LAYOUT=split SWEEP_KEY=tau "SWEEP_VALUES=0.6 0.8"
+step "h. ilab stage2 with GG_TIME" ilab_job stage2 a5000:4 GG_GPU_TYPE=a5000 GG_LAYOUT=split \
+    GG_TIME=12:00:00
 step "h. ilab stage3_tiny (1 GPU)" ilab_job stage3_tiny 1 "STAGE2_RUN=$stage2"
 step "h. ilab stage3 (3 GPUs)" ilab_job stage3 3 "STAGE2_RUN=$stage2"
 

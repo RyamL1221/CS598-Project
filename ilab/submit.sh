@@ -6,6 +6,8 @@
 #   GG_GPU_TYPE=a6000 (default)   GG_MAIL=you@rutgers.edu (optional)   GG_DRY_RUN=1 (print only)
 #   GG_LAYOUT=a6000 (default) | split | split3: stage2 and stage2_sweep on 2 x 48 GB, 4 x 24 GB
 #   or 3 x 24 GB GPUs, e.g. GG_GPU_TYPE=a5000 GG_LAYOUT=split ilab/submit.sh stage2
+#   GG_TIME=12:00:00 (HH:MM:SS or D-HH:MM:SS): time limit instead of the job file's, so that the
+#   job can be backfilled before reserved GPUs free up
 #   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8" ilab/submit.sh stage2_sweep
 #   STAGE2_RUN=$GG_RESULTS_ROOT/stage2_<ts> ilab/submit.sh stage3
 #   WARM_START=1 ilab/submit.sh stage3        (before Stage 2 finishes; later merge with
@@ -13,7 +15,7 @@
 set -euo pipefail
 
 usage() {
-    sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
     cat <<'HELP'
 
 GPU type names differ per cluster. To list the GPU features of each node, run:
@@ -78,6 +80,9 @@ cmd=(sbatch -G "${GG_GPU_TYPE:-a6000}:$n_gpus"
     "--chdir=$GG_ROOT"
     "--output=$GG_LOG_DIR/$log_name.out"
     "--error=$GG_LOG_DIR/$log_name.err")
+if [ -n "${GG_TIME:-}" ]; then
+    cmd+=("--time=$GG_TIME")  # the command line wins over #SBATCH --time
+fi
 if [ -n "${GG_MAIL:-}" ]; then
     cmd+=("--mail-type=END,FAIL" "--mail-user=$GG_MAIL")
 fi

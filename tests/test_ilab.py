@@ -237,8 +237,8 @@ def _server(line):
 
 # layout -> GPUs requested, then the attacker, defender and judge servers
 LAYOUTS = {
-    "a6000": (2, ("0", "0.45", "4096", "1", None), ("0", "0.45", "4096", "1", None),
-              ("1", "0.85", "4096", "1", None)),
+    "a6000": (2, ("0", "0.45", "8192", "1", None), ("0", "0.45", "8192", "1", None),
+              ("1", "0.85", "8192", "1", None)),
     "split": (4, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
               ("2,3", "0.90", "8192", "2", "32")),
     "split3": (3, ("0", "0.90", "8192", "1", "32"), ("1", "0.90", "8192", "1", "32"),
@@ -280,16 +280,11 @@ def test_split_layout_maps_through_job_allocation(tmp_path):
     assert res.returncode != 0 and "the job only has GPUs '4,5'" in res.stderr
 
 
-def test_context_length_overrides_and_long_k(tmp_path):
-    def lengths(job, env):
-        return [_server(x)[2] for x in _vllm_lines(_job_dry_run(job, tmp_path, env))]
-
-    k = {"SWEEP_KEY": "k", "SWEEP_VALUES": "5 10 20", "GG_LAYOUT": "split"}
-    assert lengths("stage2_sweep", {**k, "SLURM_ARRAY_TASK_ID": "1"}) == ["8192"] * 3
-    assert lengths("stage2_sweep", {**k, "SLURM_ARRAY_TASK_ID": "2"}) == ["16384", "16384", "8192"]
-    own = {"GG_PLAYER_MAX_LEN": "6000", "GG_JUDGE_MAX_LEN": "7000"}
-    for layout in LAYOUTS:
-        assert lengths("stage2", {**own, "GG_LAYOUT": layout}) == ["6000", "6000", "7000"]
+@pytest.mark.parametrize("layout", sorted(LAYOUTS))
+def test_context_length_overrides(layout, tmp_path):
+    env = {"GG_LAYOUT": layout, "GG_PLAYER_MAX_LEN": "6000", "GG_JUDGE_MAX_LEN": "7000"}
+    lines = _vllm_lines(_job_dry_run("stage2", tmp_path, env))
+    assert [_server(x)[2] for x in lines] == ["6000", "6000", "7000"]
 
 
 def test_unknown_layout_and_stage3_unaffected(tmp_path):
@@ -366,9 +361,20 @@ def test_submit_dry_run(job, n, tmp_path):
     assert f"--output={logs}/{pattern}.out" in line and f"--error={logs}/{pattern}.err" in line
     assert (" --array=0-2 " in line) == (job == "stage2_sweep")
     assert line.endswith(f"jobs/{job}.sbatch --set seed=1")
-    assert "--mail-user" not in line
+    assert "--mail-user" not in line and "--time" not in line  # the job file's limit applies
     tokens = shlex.split(line.lstrip("+"))
     assert not cpu_requests(line) and not {"-c", "-n"} & set(tokens), line  # no CPU requests
+
+
+@pytest.mark.parametrize("job", sorted(JOB_GPUS))
+def test_submit_time_limit(job, tmp_path):
+    env = {"GG_TIME": "12:00:00", **SWEEP_ENV}
+    res = run(["bash", str(ILAB / "submit.sh"), job, "--set", "seed=1"], tmp_path, env)
+    tokens = shlex.split(res.stdout.strip().lstrip("+"))
+    script = next(i for i, t in enumerate(tokens) if t.endswith(f"jobs/{job}.sbatch"))
+    # before the script: after it, it would be an argument of the job
+    assert tokens.count("--time=12:00:00") == 1 and tokens.index("--time=12:00:00") < script
+    assert tokens[script + 1 :] == ["--set", "seed=1"]
 
 
 def test_submit_options_and_errors(tmp_path):

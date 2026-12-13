@@ -125,10 +125,11 @@ stop_all_vllm() {
 #   split   4 GPUs (24 GB): 0 = attacker, 1 = defender, 2,3 = judge (tensor parallel)
 #   split3  3 GPUs (24 GB): 0 = attacker, 1 = defender, 2 = judge
 #
-# Context lengths (prompt + output tokens, every message at its token limit): the players need
-# 3.9k at k=5, 7.4k at k=10 and 14.5k at k=20; an oracle call (attacker server) 3.9k, or about
-# 8k after retries; the judge 4.5k at k=5 (3.3k at most in the R1 pilot) and 8.1k at k=10.
-# Gemma 2 stops at 8192. Override with GG_PLAYER_MAX_LEN / GG_JUDGE_MAX_LEN.
+# Context is 8192 tokens (4096 for the split3 judge, to fit one 24 GB card). Longest calls,
+# prompt + output with every message at its token limit: players 3.9k at k=5 and 7.4k at k=10;
+# an oracle call (attacker server) 3.9k, or about 8k after retries; the judge 4.5k at k=5 (3.3k
+# at most in the R1 pilot). Gemma 2 stops at 8192. Override with GG_PLAYER_MAX_LEN /
+# GG_JUDGE_MAX_LEN.
 # On 24 GB cards --max-num-seqs 32 (each role sends at most 16 requests at once) keeps the
 # PyTorch sampler's full-vocabulary sort from taking over 1 GB away from the KV cache.
 start_stage2_vllm() {
@@ -139,8 +140,6 @@ start_stage2_vllm() {
     local player_len="${GG_PLAYER_MAX_LEN:-8192}" judge_len="${GG_JUDGE_MAX_LEN:-8192}"
     case "$layout" in
         a6000)
-            player_len="${GG_PLAYER_MAX_LEN:-4096}"
-            judge_len="${GG_JUDGE_MAX_LEN:-4096}"
             GG_SERVE_MAX_LEN="$player_len" start_vllm attacker "$attacker" 0 0.45
             GG_SERVE_MAX_LEN="$player_len" start_vllm defender "$defender" 0 0.45
             GG_SERVE_MAX_LEN="$judge_len" start_vllm judge "$judge" 1 0.85

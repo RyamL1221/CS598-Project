@@ -25,10 +25,6 @@ fi
 value="${values[$task]}"
 echo "sweep: $SWEEP_KEY=$value (task $task of ${#values[@]})"
 
-# k > 10 needs longer contexts than the 24 GB layouts' default 8192 (14.5k tokens at k=20).
-if [ "$SWEEP_KEY" = k ] && [ "$GG_LAYOUT" != a6000 ] && [ "$value" -gt 10 ]; then
-    export GG_PLAYER_MAX_LEN="${GG_PLAYER_MAX_LEN:-16384}"
-fi
 start_stage2_vllm
 
 run_cmd python scripts/run_stage2.py --config configs/stage2_ilab.yaml \

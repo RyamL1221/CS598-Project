@@ -57,6 +57,15 @@ node first.
      bash ilab/submit.sh stage2_sweep
    ```
    `sinfo -N -o "%N %G"` prints the exact GPU type name of each node.
+
+   **Shorter time limit.** iLab only backfills jobs that end before reserved GPUs free up, so
+   the default limits (2 days for Stage 2) may never start. `GG_TIME` overrides them for any
+   job; if the limit cuts a Stage 2 run off, continue it (logged games are reused):
+   ```bash
+   GG_TIME=12:00:00 GG_GPU_TYPE=a5000 GG_LAYOUT=split bash ilab/submit.sh stage2
+   GG_TIME=12:00:00 GG_GPU_TYPE=a5000 GG_LAYOUT=split bash ilab/submit.sh stage2 \
+     --resume $GG_SCRATCH/results/stage2_<ts>
+   ```
 9. **Monitor**: `squeue --me`, `scancel <jobid>`, logs in `$GG_SCRATCH/logs/`
    (`<job>_<id>.out/.err`; vLLM server logs in `$GG_SCRATCH/logs/<id>/vllm_<role>.log`).
 10. **Copy results to the Mac** (run on the Mac):
@@ -69,18 +78,15 @@ Stage 2 layouts (the oracle reuses the attacker server):
 
 | `GG_LAYOUT` | GPUs | Attacker | Defender | Judge | Context: players / judge |
 |---|---|---|---|---|---|
-| `a6000` (default) | 2 x 48 GB | GPU 0 (0.45) | GPU 0 (0.45) | GPU 1 (0.85) | 4096 / 4096 |
+| `a6000` (default) | 2 x 48 GB | GPU 0 (0.45) | GPU 0 (0.45) | GPU 1 (0.85) | 8192 / 8192 |
 | `split` | 4 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPUs 2,3 (0.90, tensor parallel) | 8192 / 8192 |
 | `split3` | 3 x 24 GB | GPU 0 (0.90) | GPU 1 (0.90) | GPU 2 (0.95) | 8192 / 4096 |
 
 A request longer than the context is refused: the game or oracle call is logged as an error,
 and a game whose judgment fails is left out of the payoffs. At `k=5`, games fit in every
-layout (the longest judge call in the R1 pilot was 3.3k tokens), but with 4096 an oracle call
-can fail when it has to retry or late in a long run. For larger `k`:
-- sweeping `k` above 10 gives the players 16384 automatically in `split` and `split3`; with
-  `a6000`, set `GG_PLAYER_MAX_LEN=16384 GG_JUDGE_MAX_LEN=8192`;
-- do not sweep `k` above 5 with `split3`, whose judge only has 4096;
-- Gemma 2 cannot go past 8192, so the longest `k=20` games cannot be judged in any layout.
+layout (the longest judge call in the R1 pilot was 3.3k tokens). Do not go above `k=5` with
+`split3`, whose judge only has 4096, or above `k=10` in the others. `GG_PLAYER_MAX_LEN` and
+`GG_JUDGE_MAX_LEN` override the lengths (Gemma 2 cannot go past 8192).
 
 FlashInfer compiles GPU kernels when vLLM starts, and the nodes have no matching `nvcc`.
 `ilab/env.sh` therefore uses vLLM's PyTorch sampler (`VLLM_USE_FLASHINFER_SAMPLER=0`) and the
