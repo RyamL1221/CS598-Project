@@ -2,6 +2,10 @@
 
 Works with vLLM (iLab) and Ollama's ``/v1`` endpoint. ``model`` may be a base model or a
 LoRA adapter name registered with vLLM (``--enable-lora --lora-modules name=path``).
+
+``system_role="merge"`` (automatic for Gemma) folds system messages into the next user
+message: vLLM applies the model's own chat template, and Gemma's answers a system message
+with HTTP 400 "System role not supported".
 """
 
 from __future__ import annotations
@@ -11,12 +15,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from gg.llm.client import (
+    SYSTEM_ROLES,
     ChatMessage,
     ChatResult,
     GenParams,
     HTTPChatClient,
     LLMBadResponse,
     LLMError,
+    default_system_role,
+    merge_system,
 )
 
 
@@ -30,16 +37,23 @@ class OpenAIClient(HTTPChatClient):
         *,
         api_key: str | None = None,
         extra_body: Mapping[str, Any] | None = None,
+        system_role: str | None = None,
         **kwargs: Any,
     ) -> None:
+        system_role = system_role or default_system_role(model)
+        if system_role not in SYSTEM_ROLES:
+            raise ValueError(f"system_role must be one of {SYSTEM_ROLES}, got {system_role!r}")
         base = base_url.rstrip("/")
         if base.endswith("/v1"):
             base = base[: -len("/v1")]
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else None
         super().__init__(model, base, headers=headers, **kwargs)
         self.extra_body = dict(extra_body or {})
+        self.system_role = system_role
 
     def request_body(self, messages: list[ChatMessage], params: GenParams) -> dict[str, Any]:
+        if self.system_role == "merge":
+            messages = merge_system(messages)
         body: dict[str, Any] = {
             "model": params.model or self.model,
             "messages": [m.to_dict() for m in messages],

@@ -67,13 +67,15 @@ async def run_resumable(
     max_attempts: int,
     progress: bool = False,
     final_statuses: tuple[str, ...] = ("ok",),
+    on_record: Callable[[Any], None] | None = None,
 ) -> RunSummary:
     """Shared resume/retry/concurrency loop.
 
     ``units`` are ``(record_key, play)`` pairs, where ``record_key`` matches the store's
     ``index()`` keys and ``play()`` returns one record with a ``status``. Units that already
     have a record in ``final_statuses`` are skipped; others are (re)played until they reach a
-    final status or have ``max_attempts`` records. Every attempt is appended to ``store``.
+    final status or have ``max_attempts`` records. Every attempt is appended to ``store``,
+    then passed to ``on_record``, which may raise to stop the whole batch.
     """
     t0 = time.perf_counter()
     index = store.index()
@@ -102,6 +104,8 @@ async def run_resumable(
             while attempts < max_attempts:
                 rec = await play()
                 store.append([rec])
+                if on_record is not None:
+                    on_record(rec)
                 attempts += 1
                 counts["attempts"] += 1
                 if rec.status in final_statuses:
@@ -113,8 +117,14 @@ async def run_resumable(
                 counts["errors"] += 1
         bar.update(1)
 
+    tasks = [asyncio.create_task(run_one(play, prior)) for play, prior in todo]
     try:
-        await asyncio.gather(*(run_one(play, prior) for play, prior in todo))
+        await asyncio.gather(*tasks)
+    except BaseException:  # stop the rest instead of leaving it running behind the error
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
     finally:
         bar.close()
     return RunSummary(

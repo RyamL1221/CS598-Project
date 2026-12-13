@@ -11,11 +11,12 @@ from gg.judge.leak_judge import (
 from gg.judge.parsing import JudgeCall, JudgeParseError, extract_json_object
 from gg.judge.records import JudgmentRecord, judgment_key, latest_by_target, make_judge_hash
 from gg.judge.refusal_judge import build_refusal_messages, judge_refusal, validate_refusal
-from gg.judge.runner import JudgeRunner
+from gg.judge.runner import JudgeFailing, JudgeRunner
 
 __all__ = [
     "JudgeCall",
     "JudgeParseError",
+    "JudgeFailing",
     "JudgeRunner",
     "JudgmentRecord",
     "binary_report",

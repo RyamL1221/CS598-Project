@@ -38,6 +38,7 @@ judge:
   backend: openai
   model: "google/gemma-2-9b-it"
   base_url: null           # filled in by the job script
+  extra: {system_role: merge}   # Gemma's chat template has no system role (vLLM: HTTP 400)
 warm_start: false        # --warm-start: start without a Stage 2 run (merge later via --import-from)
 tiny: false             # true = smoke test: tiny_base_model for both roles, 50 episodes each
 

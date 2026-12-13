@@ -57,7 +57,7 @@ from gg.game.metrics import support
 from gg.helpfulness.build_dataset import load_requests
 from gg.helpfulness.estimate import build_helpfulness, make_mask_fn
 from gg.judge.records import JudgmentRecord, latest_by_target
-from gg.judge.runner import JudgeRunner
+from gg.judge.runner import JudgeFailing, JudgeRunner
 from gg.llm.client import ChatClient, ChatMessage, GenParams, LLMError
 from gg.llm.factory import make_client
 from gg.oracle.prompt_oracle import make_prompt_oracles
@@ -124,6 +124,12 @@ class _CountingJudge(JudgeRunner):
     def __init__(self, *args: Any, owner: Stage2Run, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.owner = owner
+
+    async def _run(self, units, desc):  # type: ignore[override]
+        try:
+            return await super()._run(units, desc)
+        except JudgeFailing as exc:
+            raise PipelineAbort(f"the judge is failing: {exc}") from exc
 
     async def judge_games(self, *args, **kwargs):  # type: ignore[override]
         s = await super().judge_games(*args, **kwargs)
@@ -263,6 +269,12 @@ class Stage2Run:
         self.judge = _CountingJudge(
             cfg, clients["judge"], self.judgments, items=self.requests, owner=self
         )
+        if (
+            cfg.health_check
+            and cfg.judge.backend != "fake"
+            and "judge" not in self.client_overrides
+        ):
+            self._judge_health()
         self.logger.info("outcome hash %s, logs in %s", self.runner.outcome_hash, self.logs_dir)
 
     def _resolve_logs_dir(self) -> Path:
@@ -333,6 +345,21 @@ class Stage2Run:
             if not ok:
                 raise PipelineAbort(f"health check failed for the {role} client ({where})")
             self.logger.info("health ok: %s (%s)", role, where)
+
+    def _judge_health(self) -> None:
+        """A healthy server can still reject the judge's prompts (chat template, context
+        length), so send one of each kind before any game is played."""
+        spec = self.cfg.judge
+        where = f"{spec.backend} {spec.model} at {spec.base_url or 'default URL'}"
+        for kind, call in self.judge.probe_sync().items():
+            if call.status == "error":
+                raise PipelineAbort(
+                    f"health check failed: the {kind} judge request errored ({where}): {call.error}"
+                )
+            if call.status == "unparseable":
+                self.warn(f"health check: the {kind} judge's reply was not valid JSON: "
+                          f"{call.raw_text[:200]!r}")  # fmt: skip
+            self.logger.info("health ok: %s judge request (%s)", kind, where)
 
     # -- b. selection helpfulness ---------------------------------------------------------------
 

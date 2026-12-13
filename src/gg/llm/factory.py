@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from gg.llm.client import ChatClient
+from gg.llm.client import SYSTEM_ROLES, ChatClient, default_system_role
 
 Backend = Literal["ollama", "openai", "hf", "fake"]
 
@@ -14,8 +14,9 @@ Backend = Literal["ollama", "openai", "hf", "fake"]
 class ClientSpec(BaseModel):
     """How to reach one model.
 
-    ``extra`` is backend-specific: ``openai`` takes ``api_key`` and ``extra_body``; ``hf``
-    takes ``dtype``, ``load_in_4bit``, ``adapter_path``, ``device``; ``fake`` takes ``kind``
+    ``extra`` is backend-specific: ``openai`` takes ``api_key``, ``extra_body`` and
+    ``system_role`` (``merge`` | ``keep``, see :mod:`gg.llm.openai_client`); ``hf`` takes
+    ``dtype``, ``load_in_4bit``, ``adapter_path``, ``device``; ``fake`` takes ``kind``
     (``scripted`` | ``defender`` | ``attacker``) plus that class's arguments.
     """
 
@@ -28,6 +29,23 @@ class ClientSpec(BaseModel):
     max_retries: int = Field(3, ge=0)
     concurrency: int = Field(4, ge=1)
     extra: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _system_role(self) -> ClientSpec:
+        """Write the automatic ``merge`` for Gemma into ``extra``, so saved configs show it and
+        the judge hash covers it. Ollama and the fakes take a system role as it is."""
+        extra = dict(self.extra)
+        role = extra.pop("system_role", None)
+        if role is not None and role not in SYSTEM_ROLES:
+            raise ValueError(f"extra.system_role must be one of {SYSTEM_ROLES}, got {role!r}")
+        if self.backend == "openai":
+            if role is None and default_system_role(self.model) == "merge":
+                role = "merge"
+            if role is not None:
+                extra["system_role"] = role
+        if self.backend != "hf":
+            self.extra = extra
+        return self
 
 
 def make_client(spec: ClientSpec | dict[str, Any]) -> ChatClient:

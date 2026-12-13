@@ -273,6 +273,7 @@ def test_unparseable_rate_reported_and_errors_retried(tmp_path):
 
     broken = Broken()
     jr_err = judge_runner(tmp_path / "e", broken, cfg=config(k=K, max_game_retries=1))
+    jr_err.EARLY_MAX_ERROR_RATE = 1.0  # no early stop: see tests/test_gemma_system_role.py
     s = jr_err.judge_games_sync(runner.store, "selection", runner.outcome_hash)
     assert s.errors == s.attempts // 2 and s.error_rate == 1.0
 

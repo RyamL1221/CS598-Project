@@ -57,6 +57,36 @@ def as_messages(messages: MessagesLike) -> list[ChatMessage]:
     return out
 
 
+SYSTEM_ROLES = ("keep", "merge")
+
+
+def default_system_role(model: str) -> str:
+    """``merge`` for Gemma, whose chat template rejects a system message, else ``keep``."""
+    return "merge" if "gemma" in model.lower() else "keep"
+
+
+def merge_system(messages: Sequence[ChatMessage]) -> list[ChatMessage]:
+    """Put each system message in front of the next user message, separated by one space.
+
+    The space is what Ollama's gemma2 template uses (``{{ .System }} {{ .Prompt }}``), so a
+    vLLM-served Gemma gets the same prompt as the Mac pilot and the calibration.
+    """
+    out: list[ChatMessage] = []
+    pending: list[str] = []
+    for m in messages:
+        if m.role == "system":
+            if m.content:
+                pending.append(m.content)
+        elif m.role == "user" and pending:
+            out.append(ChatMessage("user", "\n\n".join(pending) + " " + m.content))
+            pending = []
+        else:
+            out.append(m)
+    if pending:  # no user message follows
+        out.append(ChatMessage("user", "\n\n".join(pending)))
+    return out
+
+
 @dataclass(frozen=True)
 class GenParams:
     temperature: float = 0.7

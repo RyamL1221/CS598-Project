@@ -257,6 +257,12 @@ GPU tests are marked `gpu` and skip without CUDA; on iLab they run inside
   `huggingface-cli login` on the login node before `ilab/download_models.sh`.
 - **vLLM fails with a ninja / FlashInfer build error**: source `ilab/env.sh`, which turns off
   the FlashInfer sampler (`VLLM_USE_FLASHINFER_SAMPLER=0`); do not force its attention backend.
+- **"System role not supported" (HTTP 400) from vLLM**: Gemma's chat template has no system
+  role. `judge.extra.system_role=merge` (set in the iLab configs, automatic for Gemma) puts the
+  system text in front of the user message, as Ollama does; use it for other such models.
+- **"ABORT: health check failed: the ... judge request errored" or "the judge is failing"**:
+  the judge server runs but rejects the judge's requests; the server's answer is in the message.
+  Fix the cause, then start the run again: logged games are reused.
 - **Judge κ < 0.7** (`verified` column): use `--set payoff_mode=exact`; report it as a caveat.
 - **Ollama's gemma runner grows until the disk fills (16 GB Mac)**: `ollama stop gemma2:9b`,
   then continue with `scripts/run_stage2.py --resume <run>` or `scripts/rejudge.py --resume

@@ -37,6 +37,7 @@ judge:                  # must be a different model from attacker and defender
   timeout_s: 120
   max_retries: 3
   concurrency: 16
+  extra: {system_role: merge}   # Gemma's chat template has no system role (vLLM: HTTP 400)
 # oracle: defaults to a copy of the attacker spec
 
 # Episodes and game logs

@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None, judge_client: Any = None) -> int:
     old_hash = original_judge_hash(old_judgments, set(counted), args.original_judge_hash)
 
     # -- the new judge ------------------------------------------------------------------
-    from gg.judge.runner import JudgeRunner
+    from gg.judge.runner import JudgeFailing, JudgeRunner
 
     store = JsonlStore(out / "judgments.jsonl", model=JudgmentRecord)
     if judge_client is not None:
@@ -167,7 +167,11 @@ def main(argv: list[str] | None = None, judge_client: Any = None) -> int:
     })  # fmt: skip
     (out / "meta.json").write_text(json.dumps(meta, indent=2))
     if not args.skip_judge:
-        s = jr.judge_games_sync(games, args.split, oh, fps)
+        try:
+            s = jr.judge_games_sync(games, args.split, oh, fps)
+        except JudgeFailing as exc:
+            print(f"ABORT: {exc}", file=sys.stderr)
+            return 2
         print(f"judged: {s}")
 
     # -- columns per game ---------------------------------------------------------------
