@@ -21,7 +21,7 @@ from matplotlib.patches import Patch, Rectangle
 from gg.analysis import style as st
 from gg.analysis.style import ROLE_COLORS as C
 from gg.analysis.style import display_name as dn
-from gg.analysis.summary import Inputs, Missing, fmt, fmt_ci
+from gg.analysis.summary import Inputs, Missing, fmt, fmt_ci, judge_reference
 
 
 @dataclass
@@ -854,11 +854,12 @@ def judge_kappa(inp: Inputs, n: dict) -> Built:
         raise Missing(n["missing"].get("judge", "no calibration report"))
     j = n["judge"]
     thr = j["threshold"]
+    ref = judge_reference(j)
     rows = [
-        ("Rater vs rater", j["rater_kappa"], j["rater_kappa_ci"], j["n_items"]),
-        ("LLM judge vs consensus", j["judge_kappa"], j["judge_kappa_ci"], j["judge_n"]),
+        ("Rater vs rater", j["rater_kappa"], j["rater_kappa_ci"], j["rater_n"]),
+        (f"LLM judge vs {ref}", j["judge_kappa"], j["judge_kappa_ci"], j["judge_n"]),
         (
-            "Exact match only vs consensus",
+            f"Exact match only vs {ref}",
             j["baseline_kappa"],
             j["baseline_kappa_ci"],
             j["baseline_n"],
@@ -869,6 +870,10 @@ def judge_kappa(inp: Inputs, n: dict) -> Built:
     ax.axis("off")
     cells, colors = [], []
     for name, k, ci, nn in rows:
+        if k is None:  # one rater only, or κ undefined
+            cells.append([name, "n/a", "n/a", str(nn) if nn else "single rater", "n/a"])
+            colors.append(["white"] * 5)
+            continue
         ok = k >= thr
         cells.append([name, fmt(k), fmt_ci(ci), str(nn), "PASS" if ok else "FAIL"])
         colors.append(["white"] * 4 + ["#CDEBDD" if ok else "#F6D2C0"])
@@ -887,14 +892,24 @@ def judge_kappa(inp: Inputs, n: dict) -> Built:
         cell.set_edgecolor("0.75")
         if r == 0:
             cell.set_text_props(fontweight="bold")
-    verdict = "PASS" if j["judge_kappa"] >= thr else "FAIL"
+    verdict = "PASS" if (j["judge_kappa"] or 0) >= thr else "FAIL"
+    if ref == "consensus":
+        human, how = (
+            "human consensus",
+            ("rated by two people; consensus excludes unresolved disagreements"),
+        )
+    else:
+        human, how = (
+            ref,
+            f"labelled by {ref} alone"
+            + (f", {j['rater_n']} of them also by a second rater" if j["rater_n"] else ""),
+        )
     return Built(
         fig,
-        f"LLM judge agrees with human consensus: κ = {fmt(j['judge_kappa'])} "
+        f"LLM judge agrees with {human}: κ = {fmt(j['judge_kappa'])} "
         f"{fmt_ci(j['judge_kappa_ci'])}, {verdict}",
-        f"Blind calibration packet of {j['n_items']} games rated by two people; consensus "
-        "excludes unresolved disagreements. κ CIs: rater κ from the report, judge and baseline "
-        "by bootstrap over items.",
+        f"Blind calibration packet of {j['n_items']} games {how}. κ CIs: rater κ from the "
+        "report, judge and baseline by bootstrap over items.",
     )
 
 

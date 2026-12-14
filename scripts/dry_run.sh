@@ -147,6 +147,15 @@ PY
 }
 step "e. synthetic ratings for the packet" fake_ratings
 step "e. calibrate_judge.py score" "$py" scripts/calibrate_judge.py score --dir "$cal"
+rate_and_score_one() {  # a second rater's subset through the Enter fallback, then one reference
+    yes 0 | head -n 10 | "$py" scripts/rate_packet.py --dir "$cal" --rater third --subset 10 \
+        >"$tmp/rate.txt" || return 1
+    grep "10 of 10 rated, 0 remaining" "$tmp/rate.txt" || return 1
+    rm "$cal/ratings_jacob.csv"
+    "$py" scripts/calibrate_judge.py score --dir "$cal" --raters ryan >"$tmp/score.txt" || return 1
+    grep "n = 10 items rated by both" "$tmp/score.txt"
+}
+step "e. rate_packet.py --subset, score --raters ryan" rate_and_score_one
 
 # -- (f) audit every run ------------------------------------------------------------------
 step "f. verify_run.py on every run dir" "$py" scripts/verify_run.py \

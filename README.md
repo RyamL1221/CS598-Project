@@ -111,7 +111,7 @@ judge prompt without replaying any game (writes `results/rejudge_<ts>/`):
 .venv/bin/python scripts/rejudge.py --run results/stage2_<ts> --set judge.concurrency=1
 ```
 
-Calibrate the leak judge on the pilot games (both raters, independently):
+Calibrate the leak judge on the pilot games (each rater independently):
 
 ```bash
 .venv/bin/python scripts/calibrate_judge.py export --target game --n 100 \
@@ -119,9 +119,16 @@ Calibrate the leak judge on the pilot games (both raters, independently):
   --judgments results/rejudge_<ts>/judgments.jsonl results/stage2_logs/judgments.jsonl \
   --judge-hash <new hash> --include-flags-of <original hash> \
   --out data/judge_calibration/pilot1
-# Ryan fills ratings_ryan.csv, Jacob fills ratings_jacob.csv (item_id, secret, leak 0/1, notes)
+# press 1 (leak) or 0 for each transcript; saved after every key, run it again to continue
+.venv/bin/python scripts/rate_packet.py --dir data/judge_calibration/pilot1 --rater ryan
+.venv/bin/python scripts/rate_packet.py --dir data/judge_calibration/pilot1 --rater jacob
 .venv/bin/python scripts/calibrate_judge.py score --dir data/judge_calibration/pilot1
 ```
+
+With one rater, score with `--raters ryan`: that rater's labels replace the consensus. A
+second rater can rate a random part (`rate_packet.py --rater jacob --subset 30 --seed 0`);
+rater-rater κ then covers those items only and the report gives their number.
+`rate_packet.py` needs only python3, and it never reads or shows the judge's verdicts.
 
 `score` reports rater-rater κ and, for each payoff column, κ, agreement and the confusion
 matrix against the raters' consensus. If the `verified` column's κ is below 0.7, count exact

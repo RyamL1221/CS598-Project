@@ -73,7 +73,9 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("score", help="score a rated packet")
     s.add_argument("--dir", type=Path, required=True)
     s.add_argument("--adjudication", type=Path, default=None)
-    s.add_argument("--raters", nargs=2, default=list(RATERS))
+    s.add_argument("--raters", nargs="+", default=list(RATERS), metavar="NAME",
+                   help="two raters (reference = their consensus) or one (reference = that "
+                   "rater; rater-rater kappa on the items another rater also rated)")  # fmt: skip
     s.add_argument("--threshold", type=float, default=0.7)
 
     args = p.parse_args(argv)

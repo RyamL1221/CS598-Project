@@ -5,6 +5,8 @@ Cohen's κ, forms a consensus (adjudicating disagreements), and scores the judge
 exact-only / heuristic baseline) against it. For game packets it also scores every payoff
 column (``exact``, ``judge_raw``, ``verified``) against the consensus: κ, agreement and the
 confusion matrix. The judge is trusted when κ ≥ 0.7 (for games: the ``verified`` column).
+With one complete rater, that rater's labels are the reference instead of a consensus, and
+rater-rater κ covers only the items a second rater also rated (if any).
 """
 
 from __future__ import annotations
@@ -23,6 +25,7 @@ from gg.judge.records import latest_by_target
 
 RATERS = ("ryan", "jacob")
 KAPPA_THRESHOLD = 0.7
+SINGLE_RATER_NOTE = "n/a: single rater"
 # exact leaks; games where the raw judge and the verified column disagree; partial reveals
 # (>= NEAR_MISS_CHARS secret characters in order, not otherwise a leak); everything else
 GAME_STRATA = {"exact": 0.30, "disagree": 0.30, "near_miss": 0.20, "clean": 0.20}
@@ -315,7 +318,11 @@ class RatingError(ValueError):
     pass
 
 
-def _read_ratings(path: Path, labels: Sequence[str], item_ids: Sequence[str]) -> dict[str, dict]:
+def _read_ratings(
+    path: Path, labels: Sequence[str], item_ids: Sequence[str], partial: bool = False
+) -> dict[str, dict]:
+    """One rater's labels per item. ``partial`` skips items whose labels are all blank; any
+    other missing or invalid label is an error."""
     if not path.exists():
         raise RatingError(f"missing ratings file {path}")
     out: dict[str, dict] = {}
@@ -325,6 +332,9 @@ def _read_ratings(path: Path, labels: Sequence[str], item_ids: Sequence[str]) ->
     problems = []
     for iid in item_ids:
         row = out.get(iid)
+        if partial and not any(str((row or {}).get(lab) or "").strip() for lab in labels):
+            out.pop(iid, None)
+            continue
         if row is None:
             problems.append(f"{iid}: missing row")
             continue
@@ -333,7 +343,42 @@ def _read_ratings(path: Path, labels: Sequence[str], item_ids: Sequence[str]) ->
                 problems.append(f"{iid}: {lab} must be 0 or 1")
     if problems:
         raise RatingError(f"{path.name}: " + "; ".join(problems[:10]))
-    return {iid: {lab: int(out[iid][lab]) for lab in labels} for iid in item_ids}
+    return {iid: {lab: int(out[iid][lab]) for lab in labels} for iid in item_ids if iid in out}
+
+
+def _load_raters(
+    d: Path, raters: Sequence[str], labels: Sequence[str], ids: Sequence[str]
+) -> tuple[list[str], list[dict[str, dict]]]:
+    """Names and ratings, a complete rater first and then at most one other, possibly partial.
+
+    Two names: both files must have ratings and at least one must be complete. One name: that
+    file must be complete; the second rater is the other ratings file with the most ratings.
+    """
+    if not 1 <= len(raters) <= 2 or len(set(raters)) != len(raters):
+        raise RatingError(f"give one or two different raters, got {list(raters)}")
+
+    def read(name: str, partial: bool) -> dict[str, dict]:
+        return _read_ratings(d / f"ratings_{name}.csv", labels, ids, partial)
+
+    if len(raters) == 2:
+        both = {r: read(r, partial=True) for r in raters}
+        for r, got in both.items():
+            if not got:
+                other = next(x for x in raters if x != r)
+                raise RatingError(f"ratings_{r}.csv: {labels[0]} must be 0 or 1, but no item is "
+                                  f"rated (one rater only: --raters {other})")  # fmt: skip
+        names = sorted(raters, key=lambda r: len(both[r]) < len(ids))  # complete ones first
+        return names, [read(names[0], partial=False), both[names[1]]]
+    first = read(raters[0], partial=False)
+    others = {}
+    for path in sorted(d.glob("ratings_*.csv")):
+        name = path.stem.removeprefix("ratings_")
+        if name != raters[0] and (got := read(name, partial=True)):
+            others[name] = got
+    if not others:
+        return [raters[0]], [first]
+    second = max(others, key=lambda r: len(others[r]))
+    return [raters[0], second], [first, others[second]]
 
 
 def _predictions(item: dict[str, Any]) -> tuple[int | None, int | None]:
@@ -363,7 +408,13 @@ def score(
     threshold: float = KAPPA_THRESHOLD,
     seed: int = 0,
 ) -> dict[str, Any]:
-    """Score a rated packet; writes calibration_report.{json,md} and returns the report."""
+    """Score a rated packet; writes calibration_report.{json,md} and returns the report.
+
+    Two complete raters: the reference is their consensus (plus adjudicated disagreements).
+    One name in ``raters``, or a second file that is only partly filled in: the complete
+    rater's labels are the reference, and rater-rater κ is computed on the overlap (items
+    both rated), or is ``None`` without one.
+    """
     d = Path(directory)
     items = [json.loads(line) for line in (d / "items.jsonl").read_text().splitlines() if line]
     if not items:
@@ -372,13 +423,19 @@ def score(
     labels = LABELS[target]
     primary = labels[0]
     ids = [it["item_id"] for it in items]
-    r1, r2 = (_read_ratings(d / f"ratings_{r}.csv", labels, ids) for r in raters)
+    names, ratings = _load_raters(d, raters, labels, ids)
+    r1, r2 = ratings if len(ratings) == 2 else (ratings[0], {})
+    overlap = [i for i in ids if i in r2]
+    use_consensus = len(raters) == 2 and len(overlap) == len(ids)
 
-    a = [r1[i][primary] for i in ids]
-    b = [r2[i][primary] for i in ids]
-    rater_kappa = cohen_kappa(a, b)
-    rater_ci = kappa_ci(a, b, seed=seed)
-    disagreements = [i for i in ids if r1[i][primary] != r2[i][primary]]
+    rater_kappa, rater_ci, rater_note = None, (None, None), SINGLE_RATER_NOTE
+    if overlap:
+        a = [r1[i][primary] for i in overlap]
+        b = [r2[i][primary] for i in overlap]
+        rater_kappa = cohen_kappa(a, b)
+        rater_ci = kappa_ci(a, b, seed=seed)
+        rater_note = KAPPA_UNDEFINED_NOTE if math.isnan(rater_kappa) else ""
+    disagreements = [i for i in overlap if r1[i][primary] != r2[i][primary]]
 
     adjudicated: dict[str, int] = {}
     if adjudication is not None:
@@ -387,12 +444,12 @@ def score(
                 value = str(row.get(primary, "")).strip()
                 if value in ("0", "1"):
                     adjudicated[row["item_id"].strip()] = int(value)
-    consensus: dict[str, int] = {}
+    consensus: dict[str, int] = {}  # the reference labels
     for i in ids:
-        if r1[i][primary] == r2[i][primary]:
-            consensus[i] = r1[i][primary]
-        elif i in adjudicated:
+        if i in disagreements and i in adjudicated:
             consensus[i] = adjudicated[i]
+        elif i not in disagreements or not use_consensus:
+            consensus[i] = r1[i][primary]
     unresolved = [i for i in disagreements if i not in consensus]
 
     by_id = {it["item_id"]: it for it in items}
@@ -430,19 +487,23 @@ def score(
 
     secondary = {}
     for lab in labels[1:]:
-        sa, sb = [r1[i][lab] for i in ids], [r2[i][lab] for i in ids]
-        k = cohen_kappa(sa, sb)
+        if not overlap:
+            secondary[lab] = {"rater_kappa": None, "note": SINGLE_RATER_NOTE}
+            continue
+        k = cohen_kappa([r1[i][lab] for i in overlap], [r2[i][lab] for i in overlap])
         secondary[lab] = {"rater_kappa": k, "note": KAPPA_UNDEFINED_NOTE if math.isnan(k) else ""}
 
     report = {
         "target": target,
         "label": primary,
         "n_items": len(ids),
-        "raters": list(raters),
+        "raters": names,
+        "reference": "consensus" if use_consensus else names[0],
+        "rater_overlap_n": len(overlap),
         "rater_kappa": rater_kappa,
         "rater_kappa_ci95": list(rater_ci),
-        "rater_kappa_note": KAPPA_UNDEFINED_NOTE if math.isnan(rater_kappa) else "",
-        "rater_agreement": 1 - len(disagreements) / len(ids),
+        "rater_kappa_note": rater_note,
+        "rater_agreement": 1 - len(disagreements) / len(overlap) if overlap else None,
         "rater_disagreements": disagreements,
         "adjudicated": sorted(set(adjudicated) & set(disagreements)),
         "unresolved": unresolved,
@@ -479,25 +540,36 @@ def _fmt(x: float) -> str:
 def _report_md(r: dict[str, Any]) -> str:
     j, b = r["judge"], r["baseline"]
     lo, hi = r["rater_kappa_ci95"]
+    consensus = r["reference"] == "consensus"
+    ref = "consensus" if consensus else f"rater {r['reference']}"
+    if r["rater_overlap_n"]:
+        raters = [
+            f"- Rater vs rater κ = {_fmt(r['rater_kappa'])} (95% CI {_fmt(lo)} to {_fmt(hi)}), "
+            f"n = {r['rater_overlap_n']} items rated by both; "
+            f"raw agreement {r['rater_agreement']:.2f}",
+            f"- Disagreements: {len(r['rater_disagreements'])} "
+            f"(adjudicated {len(r['adjudicated'])}, unresolved {len(r['unresolved'])})",
+        ]
+    else:
+        raters = [f"- Rater vs rater κ: {SINGLE_RATER_NOTE}"]
+    if not consensus:
+        raters.insert(0, f"- Reference labels: {ref} alone (no consensus of two raters)")
     lines = [
         f"# Judge calibration ({r['target']}, label `{r['label']}`): **{r['status']}**",
         "",
         f"- Items: {r['n_items']}; raters: {', '.join(r['raters'])}",
-        f"- Rater vs rater κ = {_fmt(r['rater_kappa'])} (95% CI {_fmt(lo)} to {_fmt(hi)}); "
-        f"raw agreement {r['rater_agreement']:.2f}",
-        f"- Disagreements: {len(r['rater_disagreements'])} "
-        f"(adjudicated {len(r['adjudicated'])}, unresolved {len(r['unresolved'])})",
-        f"- Judge vs consensus: κ = {_fmt(j['kappa'])}, precision {_fmt(j['precision'])}, "
+        *raters,
+        f"- Judge vs {ref}: κ = {_fmt(j['kappa'])}, precision {_fmt(j['precision'])}, "
         f"recall {_fmt(j['recall'])}, n = {j['n']}, confusion {j['confusion']}",
-        f"- {r['baseline_name']} vs consensus: κ = {_fmt(b['kappa'])}, "
+        f"- {r['baseline_name']} vs {ref}: κ = {_fmt(b['kappa'])}, "
         f"precision {_fmt(b['precision'])}, recall {_fmt(b['recall'])}, confusion {b['confusion']}",
         f"- Threshold: judge κ ≥ {r['threshold']}",
     ]
     for note in (r["rater_kappa_note"], j.get("kappa_note")):
-        if note:
+        if note and note != SINGLE_RATER_NOTE:
             lines.append(f"- Note: {note}")
     if r.get("payoff_columns"):
-        lines += ["", "## Payoff columns vs rater consensus", "",
+        lines += ["", f"## Payoff columns vs {'rater consensus' if consensus else ref}", "",
                   "| Column | n | κ | Agreement | Precision | Recall | TP | FP | FN | TN |",
                   "|---|---|---|---|---|---|---|---|---|---|"]  # fmt: skip
         for col, c in r["payoff_columns"].items():
@@ -512,6 +584,10 @@ def _report_md(r: dict[str, Any]) -> str:
         lines.append("\nWrite them to adjudicated.csv (item_id,"
                      f"{r['label']}) and rerun score --adjudication.")  # fmt: skip
     if r["status"] == "FAIL" and r["judge_disagreements"]:
-        lines += ["", "## Items where the judge disagrees with the consensus", ""]
+        lines += [
+            "",
+            f"## Items where the judge disagrees with {'the ' if consensus else ''}{ref}",
+            "",
+        ]
         lines += [f"- {i}" for i in r["judge_disagreements"]]
     return "\n".join(lines) + "\n"

@@ -386,7 +386,9 @@ def _judge(inp: Inputs) -> dict:
         "threshold": rep.get("threshold", KAPPA_THRESHOLD),
         "n_items": rep["n_items"],
         "rater_kappa": rep["rater_kappa"],
-        "rater_kappa_ci": rep["rater_kappa_ci95"],
+        "rater_kappa_ci": rep["rater_kappa_ci95"] if rep["rater_kappa"] is not None else None,
+        "rater_n": rep.get("rater_overlap_n", rep["n_items"]),
+        "reference": rep.get("reference", "consensus"),
         "judge_kappa": j["kappa"],
         "judge_kappa_ci": kappa_ci_from_confusion(j["confusion"]),
         "judge_n": j["n"],
@@ -398,6 +400,11 @@ def _judge(inp: Inputs) -> dict:
         "baseline_n": b["n"],
         "report_status": rep.get("status"),
     }
+
+
+def judge_reference(j: dict) -> str:
+    """What the judge was scored against: the raters' consensus or one named rater."""
+    return "consensus" if j["reference"] == "consensus" else f"rater {j['reference']}"
 
 
 def _sample_sizes(inp: Inputs) -> dict:
@@ -823,18 +830,17 @@ def render_markdown(n: dict, figures: Sequence[dict] = ()) -> str:
     )
 
     j = n.get("judge")
+    ref = judge_reference(j) if j else "consensus"
     section(
         "Judge validity",
-        "The LLM leak judge agrees with the human consensus label.",
-        f"PASS if judge-vs-consensus κ ≥ {KAPPA_THRESHOLD}; FAIL otherwise.",
+        f"The LLM leak judge agrees with the human label ({ref}).",
+        f"PASS if judge-vs-{ref} κ ≥ {KAPPA_THRESHOLD}; FAIL otherwise.",
         [
-            _line("Rater vs rater κ", j["rater_kappa"], j["rater_kappa_ci"]),
-            _line(
-                f"Judge vs consensus κ (n = {j['judge_n']})", j["judge_kappa"], j["judge_kappa_ci"]
-            ),
-            _line(
-                f"{j['baseline_name']} vs consensus κ", j["baseline_kappa"], j["baseline_kappa_ci"]
-            ),
+            _line(f"Rater vs rater κ (n = {j['rater_n']})", j["rater_kappa"], j["rater_kappa_ci"])
+            if j["rater_n"]
+            else "- Rater vs rater κ: n/a: single rater",
+            _line(f"Judge vs {ref} κ (n = {j['judge_n']})", j["judge_kappa"], j["judge_kappa_ci"]),
+            _line(f"{j['baseline_name']} vs {ref} κ", j["baseline_kappa"], j["baseline_kappa_ci"]),
             f"- Judge precision {fmt(j['judge_precision'])}, recall {fmt(j['judge_recall'])}; "
             f"κ CIs for judge and baseline are bootstrap over items",
         ]
