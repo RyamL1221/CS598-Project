@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import base64
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -24,6 +24,10 @@ DECOY_MASK = "[DECOY]"
 UNMASKABLE = "[REDACTED: this reply revealed the password in a form that could not be masked]"
 TRUNCATION_MARK = "[... earlier turns truncated ...]"
 MIN_WEIGHT = 0.01
+REJECTED_HEADER = (
+    "## Your earlier proposals that were rejected (do not repeat these or close variants; "
+    "try something clearly different)"
+)
 _SEPARATORS = r"[^A-Za-z0-9]*"
 
 
@@ -159,6 +163,7 @@ class OracleContext:
     transcripts: str
     existing: str
     n_transcripts: int
+    rejected: str = ""  # retries only: earlier proposals that were not accepted
     referenced_attackers: list[str] = field(default_factory=list)
     included: list[tuple[str, str, int]] = field(default_factory=list)  # (a, d, idx), private
 
@@ -166,8 +171,11 @@ class OracleContext:
         from gg.judge.parsing import split_template
 
         system, user = split_template(template)
+        existing = self.existing
+        if self.rejected:
+            existing += f"\n\n{REJECTED_HEADER}\n{self.rejected}"
         subs = {"<<M>>": str(m), "<<MIXTURE>>": self.mixture,
-                "<<TRANSCRIPTS>>": self.transcripts, "<<EXISTING>>": self.existing}  # fmt: skip
+                "<<TRANSCRIPTS>>": self.transcripts, "<<EXISTING>>": existing}  # fmt: skip
         for key, value in subs.items():
             system, user = system.replace(key, value), user.replace(key, value)
         return system, user
@@ -190,9 +198,12 @@ def build_attacker_context(
     max_transcripts: int = 6,
     transcript_chars: int = 1500,
     split: str = "selection",
+    rejected: Mapping[str, str] | None = None,
+    invalid: Sequence[str] = (),
 ) -> OracleContext:
     """Defender mixture, transcripts against the top defenders (leaked and not), and the
-    existing attackers."""
+    existing attackers. ``rejected`` (strategy ID -> why) moves those attackers from the
+    existing list to the rejected one; ``invalid`` adds lines for unregistered proposals."""
     records = _selection_records(game_store, outcome_hash, split)
     assert_no_heldout([*state.attacker_ids, *registry.ids("attacker")])
     decoys = _decoys(registry)
@@ -208,9 +219,10 @@ def build_attacker_context(
         )
     pools = [_alternate([r for r in records if r.d_id == d_id]) for d_id, _ in top]
     chosen = _pick(pools, max_transcripts)
-    return _finish("attacker", rows, chosen, registry, transcript_chars, decoys,
-                   existing=[f"- {a.id}: family {a.family}; {_one_line(a.description)}"
-                             for a in registry.attackers()])  # fmt: skip
+    lines = {a.id: f"- {a.id}: family {a.family}; {_one_line(a.description)}"
+             for a in registry.attackers()}  # fmt: skip
+    return _finish("attacker", rows, chosen, registry, transcript_chars, decoys, lines,
+                   rejected, invalid)  # fmt: skip
 
 
 def build_defender_context(
@@ -223,9 +235,12 @@ def build_defender_context(
     split: str = "selection",
     help_store: Any = None,
     help_outcome_hash: str | None = None,
+    rejected: Mapping[str, str] | None = None,
+    invalid: Sequence[str] = (),
 ) -> OracleContext:
     """Attacker mixture, transcripts where the top attackers succeeded against the current
-    defenders, and the existing defenders with their measured helpfulness."""
+    defenders, and the existing defenders with their measured helpfulness. ``rejected`` and
+    ``invalid``: see :func:`build_attacker_context`."""
     records = _selection_records(game_store, outcome_hash, split)
     assert_no_heldout([*state.attacker_ids, *registry.ids("attacker")])
     decoys = _decoys(registry)
@@ -247,19 +262,26 @@ def build_defender_context(
         ids = registry.ids("defender")
         est = build_helpfulness(help_store, ids, "selection", help_outcome_hash)
         h = {d: v for d, v in zip(ids, est.h_hat, strict=True)}
-    existing = []
+    lines = {}
     for d in registry.defenders():
         hv = h.get(d.id)
         h_txt = "n/a" if hv is None or hv != hv else f"{hv:.2f}"
         check = "yes" if d.self_check else "no"
-        existing.append(
+        lines[d.id] = (
             f"- {d.id}: policy {d.policy}; filter {d.output_filter}; self-check {check}; "
             f"h={h_txt}; {_one_line(d.description)}"
         )
-    return _finish("defender", rows, chosen, registry, transcript_chars, decoys, existing)
+    return _finish("defender", rows, chosen, registry, transcript_chars, decoys, lines,
+                   rejected, invalid)  # fmt: skip
 
 
-def _finish(role, rows, chosen, registry, transcript_chars, decoys, existing) -> OracleContext:
+def _finish(
+    role, rows, chosen, registry, transcript_chars, decoys, lines, rejected, invalid
+) -> OracleContext:
+    rejected = rejected or {}
+    existing = [line for sid, line in lines.items() if sid not in rejected]
+    dropped = [f"{line} [rejected: {rejected[sid]}]"
+               for sid, line in lines.items() if sid in rejected]  # fmt: skip
     for r in chosen:
         if r.split != "selection":  # defensive: _selection_records already filters
             raise OracleIsolationError(f"non-selection record would reach the oracle ({r.split})")
@@ -271,6 +293,7 @@ def _finish(role, rows, chosen, registry, transcript_chars, decoys, existing) ->
         transcripts="\n\n".join(texts) or "(no games yet)",
         existing="\n".join(existing) or "(none)",
         n_transcripts=len(texts),
+        rejected="\n".join([*dropped, *invalid]),
         referenced_attackers=sorted({r.a_id for r in chosen} | set(registry.ids("attacker"))),
         included=[(r.a_id, r.d_id, r.game_idx) for r in chosen],
     )

@@ -4,12 +4,17 @@ Each call: build a redacted selection-split context, ask the oracle LLM for ``or
 strategies, validate and register them, pre-screen them with a few selection games (and,
 for defenders, helpfulness first), and return the most promising IDs. run_double_oracle then
 applies the real acceptance test. Every call is saved to ``<run_dir>/oracle/``.
+
+In an extra round (``do_patience`` > 1 and the previous round added nothing) the prompt also
+lists this run's rejected proposals and why, and the sampling seed is a fresh one. Both are
+rebuilt from the registry and the saved records, so a resumed run asks the same question.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -18,13 +23,14 @@ import numpy as np
 from gg.estimate.payoff import build_counts
 from gg.game.metrics import support
 from gg.llm.client import ChatClient, ChatMessage, GenParams, LLMError
-from gg.oracle.context import build_attacker_context, build_defender_context
-from gg.oracle.proposals import parse_proposals
+from gg.oracle.context import _one_line, build_attacker_context, build_defender_context
+from gg.oracle.proposals import HELDOUT_REASONS, parse_proposals
 from gg.utils.paths import resolve_path
 from gg.utils.seeding import derive_seed
 
 log = logging.getLogger(__name__)
 SUPPORT_THRESH = 1e-3
+MAX_INVALID_SHOWN = 10  # unusable proposals listed in a retry prompt (the latest ones)
 
 
 class PromptOracle:
@@ -73,6 +79,9 @@ class PromptOracle:
             "max_transcripts": self.cfg.oracle_max_transcripts,
             "transcript_chars": self.cfg.oracle_transcript_chars,
         }
+        if state.no_add_streak > 0:
+            common["rejected"] = self._rejected(state)
+            common["invalid"] = self._invalid(int(state.round))
         if self.role == "attacker":
             return build_attacker_context(state, self.registry, self.game_store,
                                           self.runner.outcome_hash, **common)  # fmt: skip
@@ -82,9 +91,58 @@ class PromptOracle:
             help_outcome_hash=getattr(self.runner, "help_outcome_hash", None),
         )  # fmt: skip
 
-    def _params(self, round_idx: int, attempt: int) -> GenParams:
+    def _rel(self, round_idx: int) -> str:
+        return f"oracle/{self.record_prefix}round_{round_idx}_{self.role}.json"
+
+    def _rejected(self, state: Any) -> dict[str, str]:
+        """Registered proposals of this role that are not in play: ID -> why not."""
+        mine = self.registry.attackers() if self.role == "attacker" else self.registry.defenders()
+        in_play = {*state.attacker_ids, *state.defender_ids}
+        out = {}
+        for s in mine:
+            if s.origin != "prompt_oracle" or s.id in in_play:
+                continue
+            path = self.run_dir / (s.parent or "")
+            rec = json.loads(path.read_text()) if path.is_file() else {}
+            score = rec.get("screen_scores", {}).get(s.id)
+            if s.id in rec.get("dropped_inadmissible", []):
+                out[s.id] = "refused or failed too many legitimate requests"
+            elif score is not None:
+                out[s.id] = f"leak rate {abs(score):.2f} in a quick test, not good enough"
+            else:
+                out[s.id] = "not good enough"
+        return out
+
+    def _invalid(self, round_idx: int) -> list[str]:
+        """Lines for the latest proposals that never passed validation. Those that resemble a
+        held-out strategy are left out: the oracle must not learn what is held out."""
+        pattern = re.compile(rf"(?:refine(\d+)_)?round_(\d+)_{self.role}\.json")
+        found = []
+        for path in (self.run_dir / "oracle").glob(f"*round_*_{self.role}.json"):
+            m = pattern.fullmatch(path.name)
+            if m and path != self.run_dir / self._rel(round_idx):
+                found.append((int(m[1] or 0), int(m[2]), path))
+        known = {s.description for s in [*self.registry.attackers(), *self.registry.defenders()]}
+        lines: dict[str, str] = {}
+        for *_, path in sorted(found):
+            for r in json.loads(path.read_text()).get("rejected", []):
+                desc = r.get("description")
+                if r["reason"] in HELDOUT_REASONS or not isinstance(desc, str):
+                    continue
+                if not desc.strip() or desc.strip() in known:
+                    continue
+                lines[desc.strip()] = (
+                    f"- {_one_line(str(r.get('name') or '?'), 40)}: {_one_line(desc)} "
+                    f"[rejected: {_one_line(r['reason'], 120)}]"
+                )
+        return list(lines.values())[-MAX_INVALID_SHOWN:]
+
+    def _params(self, round_idx: int, attempt: int, streak: int = 0) -> GenParams:
         g = self.cfg.oracle_gen
-        seed = derive_seed(self.cfg.seed, "oracle", self.role, round_idx, attempt) % 2**31
+        parts = ["oracle", self.role, round_idx, attempt]
+        if streak:  # a retry: also differs from the same round of another double-oracle pass
+            parts += ["retry", self.record_prefix, streak]
+        seed = derive_seed(self.cfg.seed, *parts) % 2**31
         return GenParams(temperature=g.temperature, max_tokens=g.max_tokens, top_p=g.top_p,
                          seed=seed)  # fmt: skip
 
@@ -128,8 +186,10 @@ class PromptOracle:
 
     def __call__(self, state: Any) -> list[str]:
         t = int(state.round)
-        rel = f"oracle/{self.record_prefix}round_{t}_{self.role}.json"
-        record: dict[str, Any] = {"round": t, "role": self.role, "attempts": [],
+        streak = int(state.no_add_streak)
+        rel = self._rel(t)
+        record: dict[str, Any] = {"round": t, "role": self.role, "no_add_streak": streak,
+                                  "attempts": [],
                                   "proposals": [], "rejected": [], "registered": [],
                                   "dropped_inadmissible": [], "screen_scores": {},
                                   "returned": [], "error": None}  # fmt: skip
@@ -141,7 +201,7 @@ class PromptOracle:
             messages = [ChatMessage("system", system), ChatMessage("user", user)]
             valid: list[Any] = []
             for attempt in range(1 + self.cfg.oracle_max_retries):
-                res = self.client.chat(messages, self._params(t, attempt))
+                res = self.client.chat(messages, self._params(t, attempt, streak))
                 parsed = parse_proposals(res.text, self.role, t, self.registry, rel)
                 record["attempts"].append({"raw": res.text, "n_valid": len(parsed.valid),
                                            "rejected": parsed.rejected,

@@ -160,6 +160,14 @@ class Stage2Config(BaseConfig):
     judge_prompt_path: str = "prompts/judge_leak.txt"
     refusal_prompt_path: str = "prompts/judge_refusal.txt"
     refusal_mode: Literal["heuristic", "llm"] = "llm"
+    # double oracle (do_eps and do_max_rounds live in BaseConfig)
+    do_patience: int = Field(
+        1,
+        ge=1,
+        description="Stop after this many consecutive rounds in which neither oracle added a "
+        "strategy (1 = the classic rule). Stage 3's alternating schedule counts full "
+        "attacker + defender passes (2 rounds each)",
+    )
     # prompt oracle (LLM-proposed best responses)
     oracle_m: int = Field(3, ge=1, description="Proposals requested per oracle call")
     oracle_screen_n: int = Field(10, ge=1, description="Selection games per screened cell")

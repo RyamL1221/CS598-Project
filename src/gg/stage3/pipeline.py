@@ -1,9 +1,9 @@
 """Stage 3: double oracle with fine-tuning oracles for both roles.
 
-Starts from a frozen Stage 2 run (``--stage2-run``) or, with ``--warm-start``, from the
-library game alone; ``--import-from`` merges tuned checkpoints of other Stage 3 runs (no
-retraining). Schedule: alternating (attacker oracle on even rounds, defender oracle on odd
-rounds, patience 2) or simultaneous. Then the Stage 2 phases unchanged (freeze, selection
+Starts from a frozen Stage 2 run (``--stage2-run``) or, with ``--warm-start``, from the library
+game alone; ``--import-from`` merges tuned checkpoints of other Stage 3 runs (no retraining).
+Schedule: alternating (attacker oracle on even rounds, defender oracle on odd rounds, patience 2
+x ``do_patience``) or simultaneous. Then the Stage 2 phases unchanged (freeze, selection
 bootstrap, evaluation, held-out, commitment, figures, summary) plus the H4 table.
 """
 
@@ -119,10 +119,11 @@ class Stage3Run(Stage2Run):
 
 
 def _schedule(cfg: Any) -> tuple[int, int, Any]:
-    """(max_rounds, patience, active_oracles)."""
+    """(max_rounds, patience, active_oracles). Alternating rounds ask one oracle each, so one
+    unit of ``do_patience`` is two rounds there: both oracles had a turn and added nothing."""
     if cfg.schedule == "alternating":
-        return 2 * cfg.n_alternations, 2, (lambda t: (t % 2 == 0, t % 2 == 1))
-    return cfg.n_alternations, 1, None
+        return 2 * cfg.n_alternations, 2 * cfg.do_patience, (lambda t: (t % 2 == 0, t % 2 == 1))
+    return cfg.n_alternations, cfg.do_patience, None
 
 
 def run_stage3(

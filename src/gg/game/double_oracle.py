@@ -58,6 +58,7 @@ class DOState:
     value: float
     U_restricted: np.ndarray
     admissible: np.ndarray  # mask over defender_ids
+    no_add_streak: int = 0  # rounds without additions just before this one (> 0: a retry)
 
 
 class PayoffFn(Protocol):
@@ -254,7 +255,8 @@ def run_double_oracle(
     ``(x_t, y_t)``, evaluates every new candidate against the opponent's current mixture, and
     appends at most one attacker and one defender: the best candidate, if it beats ``v_t`` by
     more than eps. The run converges after ``patience`` consecutive rounds with no additions
-    (``patience=1`` is the classic rule). ``active_oracles(t) -> (attacker, defender)``
+    (``patience=1`` is the classic rule); oracles see the streak so far as
+    ``state.no_add_streak``. ``active_oracles(t) -> (attacker, defender)``
     schedules which oracles are queried in round t (default: both, every round); e.g. an
     alternating schedule with ``patience=2``.
     """
@@ -289,6 +291,7 @@ def run_double_oracle(
             value=v,
             U_restricted=U_t.copy(),
             admissible=mask_t.copy(),
+            no_add_streak=streak,
         )
         eps_t = _resolve_eps(eps, state)
         skipped: list[str] = []
@@ -371,6 +374,8 @@ def run_double_oracle(
                 t, r.n_attackers, r.n_defenders, v, r.oracle_gap, r.full_gap,
                 added_att or "-", added_def or "-",
             )  # fmt: skip
+            if 0 < streak < patience and t + 1 < max_rounds:
+                logger.info("DO no additions (%d/%d): asking the oracles again", streak, patience)
 
         if added_att:
             A.append(added_att)

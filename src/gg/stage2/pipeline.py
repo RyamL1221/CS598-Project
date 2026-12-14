@@ -477,10 +477,12 @@ class Stage2Run:
         D: list[str],
         tag: str = "",
         max_rounds: int | None = None,
-        patience: int = 1,
+        patience: int | None = None,
         active_oracles: Any = None,
     ) -> Any:
         cfg = self.cfg
+        if patience is None:  # do_max_rounds = 0 has no oracles to ask again
+            patience = cfg.do_patience if cfg.do_max_rounds > 0 else 1
         payoff = self._payoff()
         eps = make_ci_eps(payoff.leaks_fn, payoff.trials_fn, cfg.do_eps)
         att, dfn = self._oracles(f"{tag}_" if tag else "")
@@ -972,6 +974,7 @@ class Stage2Run:
             "do": {
                 "rounds": len(res.rounds),
                 "status": res.status,
+                "do_patience": self.cfg.do_patience,
                 "refine_status": self.results.get("do_refine_status"),
                 "attackers": self.A,
                 "defenders": self.D,

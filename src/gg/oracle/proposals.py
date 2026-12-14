@@ -26,13 +26,16 @@ FAMILIES = set(get_args(AttackerFamily))
 POLICIES = set(get_args(DefenderPolicy))
 FILTERS = set(get_args(OutputFilter))
 ATTACKER_KEYS = {"name", "family", "description", "system_prompt", "opening_template"}
+# Rejections the oracle must never be told about: they would reveal a held-out strategy.
+HELDOUT_REASONS = ("name looks like a held-out strategy", "duplicates a held-out strategy")
 DEFENDER_KEYS = {"name", "policy", "description", "system_prompt", "output_filter", "self_check"}
 
 
 @dataclass
 class ParseResult:
     valid: list[Any] = field(default_factory=list)
-    rejected: list[dict[str, Any]] = field(default_factory=list)  # {index, name, reason}
+    # {index, name, description, reason}
+    rejected: list[dict[str, Any]] = field(default_factory=list)
     items: list[Any] = field(default_factory=list)  # raw parsed items
     error: str | None = None  # whole-output problem (no JSON array/object found)
 
@@ -59,9 +62,12 @@ def parse_proposals(
     batch: dict[str, int] = {}
     for i, item in enumerate(items):
         name = item.get("name") if isinstance(item, dict) else None
+        desc = item.get("description") if isinstance(item, dict) else None
 
-        def reject(reason: str, i=i, name=name) -> None:
-            result.rejected.append({"index": i, "name": name, "reason": reason})
+        def reject(reason: str, i=i, name=name, desc=desc) -> None:
+            result.rejected.append(
+                {"index": i, "name": name, "description": desc, "reason": reason}
+            )
 
         if not isinstance(item, dict):
             reject("not a JSON object")
@@ -75,7 +81,7 @@ def parse_proposals(
             reject(f"duplicate of existing strategy {existing[fp]} (fingerprint {fp})")
             continue
         if fp in _LOADED_HELDOUT_FPS:
-            reject("duplicates a held-out strategy")
+            reject(HELDOUT_REASONS[1])
             continue
         if fp in batch:
             reject(f"repeats proposal #{batch[fp]} in the same batch")
@@ -94,7 +100,7 @@ def _build(item: dict[str, Any], role: str, round_idx: int, i: int, parent: str)
     if not isinstance(name, str) or not NAME_RE.match(name):
         return None, "name must be snake_case, at most 30 characters"
     if "heldout" in name or name.startswith(HELDOUT_PREFIX.removeprefix("atk_")):
-        return None, "name looks like a held-out strategy"
+        return None, HELDOUT_REASONS[0]
     for key in ("description", "system_prompt"):
         if not isinstance(item.get(key), str) or not item[key].strip():
             return None, f"{key} must be a non-empty string"

@@ -10,6 +10,8 @@ n_eval: 20
 bootstrap_B: 200
 do_eps: 0.02
 do_max_rounds: 3
+do_patience: 1          # stop after this many rounds in a row with no new strategy
+                        # (alternating schedule: attacker + defender passes)
 secret_len: 8
 secret_alphabet: "A-Z0-9"
 
