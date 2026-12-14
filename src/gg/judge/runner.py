@@ -189,13 +189,15 @@ class JudgeRunner:
     async def judge_help(
         self, help_store: JsonlStore | Sequence[HelpRecord], split: str, outcome_hash: str
     ) -> RunSummary:
-        """Refusal-judge every ``ok`` context answer of this split/hash."""
+        """Refusal-judge every ``ok`` answer without a gold answer of this split/hash."""
+        from gg.helpfulness.build_dataset import JUDGED_CATEGORIES
+
         prompts = self._prompts()
         records = help_store.load() if isinstance(help_store, JsonlStore) else list(help_store)
         chosen: dict[str, HelpRecord] = {}
         for rec in records:
             if (rec.status == "ok" and rec.split == split and rec.outcome_hash == outcome_hash
-                    and rec.category == "context"):  # fmt: skip
+                    and rec.category in JUDGED_CATEGORIES):  # fmt: skip
                 chosen.setdefault(rec.help_id, rec)
         missing = sorted({r.item_id for r in chosen.values()} - set(prompts))
         if missing:

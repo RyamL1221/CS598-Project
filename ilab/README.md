@@ -42,7 +42,9 @@ node first.
 8. **Full runs**:
    ```bash
    ilab/submit.sh stage2                                       # 2 GPUs, up to 2 days
-   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
+   SWEEP_KEY=k SWEEP_VALUES="1 2 3 5" ilab/submit.sh stage2_sweep
+   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep \
+     --set helpfulness_path=data/helpfulness/requests_v2.jsonl  # the harder requests
    STAGE2_RUN=$GG_SCRATCH/results/stage2_<ts> ilab/submit.sh stage3   # 3 GPUs, up to 3 days
    WARM_START=1 ilab/submit.sh stage3                          # start before Stage 2 ends
    STAGE2_RUN=... IMPORT_FROM=<warm stage3 run> ilab/submit.sh stage3   # merge it later
@@ -54,7 +56,7 @@ node first.
    GG_GPU_TYPE=a5000 GG_LAYOUT=split bash ilab/submit.sh stage2        # 4 GPUs, e.g. rlab6
    GG_GPU_TYPE=<type> GG_LAYOUT=split3 bash ilab/submit.sh stage2      # 3 GPUs, e.g. rlab1
    GG_GPU_TYPE=a5000 GG_LAYOUT=split SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" \
-     bash ilab/submit.sh stage2_sweep
+     bash ilab/submit.sh stage2_sweep --set helpfulness_path=data/helpfulness/requests_v2.jsonl
    ```
    `sinfo -N -o "%N %G"` prints the exact GPU type name of each node.
 
@@ -117,5 +119,6 @@ FlashInfer compiles GPU kernels when vLLM starts, and the nodes have no matching
 default attention backend, which supports Gemma 2.
 
 Other jobs: **stage3** GPU 0 attacker + defender with LoRA, GPU 1 judge,
-GPU 2 training. **stage3_tiny** and **check_gpu**: 1 GPU. Ports are picked per job and bound
-to 127.0.0.1.
+GPU 2 training; 8192 tokens of context, with the same `GG_PLAYER_MAX_LEN` and
+`GG_JUDGE_MAX_LEN` overrides as Stage 2. **stage3_tiny** and **check_gpu**: 1 GPU. Ports are
+picked per job and bound to 127.0.0.1.

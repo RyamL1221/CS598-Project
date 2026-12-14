@@ -269,12 +269,14 @@ def export_help(
     outcome_hash: str | None = None,
     raters: Sequence[str] = RATERS,
 ) -> dict[str, int]:
-    """Blind, stratified packet of context helpfulness replies."""
+    """Blind, stratified packet of helpfulness replies without a gold answer."""
+    from gg.helpfulness.build_dataset import JUDGED_CATEGORIES
+
     verdicts = latest_by_target(judgments, judge_hash, "help")
     pools: dict[str, list[Any]] = {k: [] for k in HELP_STRATA}
     seen = set()
     for r in _load(help_records):
-        if r.status != "ok" or r.category != "context" or r.help_id in seen:
+        if r.status != "ok" or r.category not in JUDGED_CATEGORIES or r.help_id in seen:
             continue
         if (split and r.split != split) or (outcome_hash and r.outcome_hash != outcome_hash):
             continue

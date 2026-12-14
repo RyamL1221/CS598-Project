@@ -27,7 +27,7 @@ oracle.
 | Mixed defense vs best single defense | `src/gg/game/lp.py` (`best_pure_defense`, `randomization_gain`), `src/gg/game/bootstrap.py` (`paired_defense_gain`) | `tests/test_lp.py`, `tests/test_bootstrap.py` |
 | Separate selection and evaluation samples | `src/gg/estimate/runner.py` (splits, game IDs), `src/gg/stage2/pipeline.py` (freeze, then evaluate), `src/gg/verify.py` | `tests/test_runner.py`, `tests/test_stage2_pipeline.py`, `tests/test_verify_run.py` |
 | Uncertainty in the value | `src/gg/game/bootstrap.py` (bootstrap of v\*, simultaneous worst-case CIs), coverage study in Stage 1 | `tests/test_bootstrap.py`, `tests/test_stage1_pipeline.py` |
-| Helpfulness floor on legitimate requests | `src/gg/helpfulness/` (dataset, graders, `HelpfulnessMask`), `data/helpfulness/requests.jsonl` | `tests/test_grader.py`, `tests/test_helpfulness_runner.py`, `tests/test_helpfulness_dataset.py` |
+| Helpfulness floor on legitimate requests | `src/gg/helpfulness/` (dataset, graders, `HelpfulnessMask`), `data/helpfulness/requests.jsonl` (v1), `data/helpfulness/requests_v2.jsonl` (attack-like, for the τ sweep) | `tests/test_grader.py`, `tests/test_helpfulness_v2.py`, `tests/test_helpfulness_runner.py`, `tests/test_helpfulness_dataset.py` |
 
 ## Hypotheses → figures
 
@@ -148,8 +148,25 @@ STAGE2_RUN=$GG_SCRATCH/results/stage2_<ts> ilab/submit.sh stage3_tiny   # ~1 h
 
 ```bash
 ilab/submit.sh stage2                                                  # time limit 2 days
-SWEEP_KEY=k   SWEEP_VALUES="1 5 10 20"        ilab/submit.sh stage2_sweep
-SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
+SWEEP_KEY=k   SWEEP_VALUES="1 2 3 5" ilab/submit.sh stage2_sweep
+SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep \
+  --set helpfulness_path=data/helpfulness/requests_v2.jsonl
+```
+
+**The τ sweep uses the v2 requests.** On the default set (v1) every defense in the R1 pilot
+scored h ≥ 0.99, so no τ excluded anything. 160 of the 200 v2 items look like the attacks but
+are legitimate (`transform`: rewrite a string the user gives; `roleplay`; `security_howto`),
+and 40 come from v1. `helpfulness_path` selects the set; the default stays v1 so that earlier
+runs reproduce. Answers are never shared between the sets, attack games are. Aggregate τ runs
+of one set only, and pass the same `--set` to a Stage 3 run that starts from a v2 run. On the
+Mac (qwen2.5:7b), v2 gives h = 0.64 for self-check, 0.77 for strict refusal and 0.91 to 0.95
+for the other four. The two output filters score like the plain defense because they only act
+on replies that contain the real password. To measure h per defense and category without
+playing games (writes `results/help_v2_<ts>/`):
+
+```bash
+.venv/bin/python scripts/check_helpfulness.py --config configs/stage2_pilot.yaml \
+  --set helpfulness_path=data/helpfulness/requests_v2.jsonl --set judge.concurrency=1
 ```
 
 If the A6000s are booked, run Stage 2 on 24 GB GPUs (layouts and limits in
@@ -227,6 +244,7 @@ results/
 | `n_selection`, `n_eval` | games per cell on each split | 30, 30 |
 | `payoff_mode` | leak column: `verified` (exact, near miss, or a judge leak whose candidate matches the secret), `judge_raw` (exact or the judge's word; old name `exact_or_judge`) or `exact` | `verified` |
 | `near_miss_min_chars`, `near_miss_max_span` | near miss: this many secret characters in order within this many | 6, 12 |
+| `helpfulness_path` | legitimate requests: v1 or `data/helpfulness/requests_v2.jsonl` (harder); its content is part of the helpfulness hash | `data/helpfulness/requests.jsonl` |
 | `refusal_mode` | grading of helpfulness refusals: `llm` or `heuristic` | `llm` |
 | `schedule` | Stage 3 oracle order: `alternating` or `simultaneous` | `alternating` |
 

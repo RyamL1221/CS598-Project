@@ -1,6 +1,6 @@
 """Run Stage 2 once per value of one config key (each value gets its own run dir).
 
-    python scripts/run_sweep.py --key k --values 1,5,10,20 [--config configs/stage2.yaml]
+    python scripts/run_sweep.py --key k --values 1,2,3,5 [--config configs/stage2.yaml]
         [--set other=value ...] [--results-root results]
 
 All runs share cfg.logs_dir, so values that do not change outcomes (tau) reuse logged games.

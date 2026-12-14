@@ -441,12 +441,19 @@ def outcome_hash(cfg: Stage2Config, harness_text: str | None = None) -> str:
 
 
 def helpfulness_outcome_hash(cfg: Stage2Config, harness_text: str | None = None) -> str:
-    """:func:`outcome_hash` extended with the helpfulness sampling settings."""
+    """:func:`outcome_hash` extended with the helpfulness sampling settings and the request set.
+
+    The set's content hash is left out for v1 only, which is pinned: hashes (and logged
+    answers) from before v2 stay valid, and any other content gets its own.
+    """
     import hashlib
     import json
 
-    blob = json.dumps(
-        {"base": outcome_hash(cfg, harness_text), "gen": cfg.helpfulness_gen.model_dump()},
-        sort_keys=True,
-    )
+    from gg.helpfulness.build_dataset import V1_SHA256, dataset_sha256
+
+    payload = {"base": outcome_hash(cfg, harness_text), "gen": cfg.helpfulness_gen.model_dump()}
+    dataset = dataset_sha256(cfg.helpfulness_path)
+    if dataset != V1_SHA256:
+        payload["dataset_sha256"] = dataset
+    blob = json.dumps(payload, sort_keys=True)
     return hashlib.sha256(blob.encode()).hexdigest()[:16]

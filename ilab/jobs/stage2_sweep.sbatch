@@ -3,7 +3,8 @@
 #SBATCH --time=2-00:00:00
 #SBATCH --mem=96G
 # Array job: SWEEP_KEY and SWEEP_VALUES (space-separated) come from the environment; task i
-# runs stage 2 with --set SWEEP_KEY=<i-th value>. submit.sh sets --array and -G
+# runs stage 2 with --set SWEEP_KEY=<i-th value> and records the pair in summary.json, where
+# scripts/aggregate_sweep.py looks for it. submit.sh sets --array and -G
 # (2 GPUs; 4 or 3 with GG_LAYOUT=split / split3, see start_stage2_vllm in ilab/serve.sh).
 #   SWEEP_KEY=tau SWEEP_VALUES="0.6 0.7 0.8 0.9" ilab/submit.sh stage2_sweep
 set -euo pipefail
@@ -35,4 +36,5 @@ run_cmd python scripts/run_stage2.py --config configs/stage2_ilab.yaml \
     --set "oracle.base_url=$GG_URL_attacker" \
     ${GG_STAGE2_ARGS[@]+"${GG_STAGE2_ARGS[@]}"} \
     --set "$SWEEP_KEY=$value" \
+    --set "sweep={key: $SWEEP_KEY, value: $value}" \
     "$@"

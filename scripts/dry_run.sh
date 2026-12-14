@@ -92,6 +92,11 @@ step "b. --help exits 0 for every script" help_all
 # -- (c) data checks ---------------------------------------------------------------------
 step "c. check_strategies.py" "$py" scripts/check_strategies.py
 step "c. build_helpfulness.py --check" "$py" scripts/build_helpfulness.py --check
+step "c. build_helpfulness.py --version v2 --check" \
+    "$py" scripts/build_helpfulness.py --version v2 --check
+step "c. check_helpfulness.py on the v2 set" "$py" scripts/check_helpfulness.py \
+    --config configs/stage2_fake.yaml --results-root "$tmp/help" \
+    --set helpfulness_path=data/helpfulness/requests_v2.jsonl
 
 # -- (d) the fake runs --------------------------------------------------------------------
 step "d. make_fake_results (Stage 1, 2, sweeps, 3, calibration)" \
@@ -208,8 +213,11 @@ ilab_job() {  # ilab_job JOB [TYPE:]GPUS [VAR=VALUE ...]
     case "$job" in
         check_gpu) grep -q "llm_smoke.py" <<<"$out" ;;
         stage2) grep -q "run_stage2.py" <<<"$out" && grep -q "vllm serve" <<<"$out" ;;
-        stage2_sweep) grep -q "run_stage2.py" <<<"$out" && grep -q "tau=0.6" <<<"$out" ;;
-        stage3_tiny | stage3) grep -q "run_stage3.py" <<<"$out" && grep -q "vllm serve" <<<"$out" ;;
+        stage2_sweep) grep -q "run_stage2.py" <<<"$out" && grep -q "tau=0.6" <<<"$out" \
+            && grep -q "sweep=" <<<"$out" ;;
+        stage3) grep -q "run_stage3.py" <<<"$out" \
+            && [ "$(grep -c -- "vllm serve .*--max-model-len 8192" <<<"$out")" = 3 ] ;;
+        stage3_tiny) grep -q "run_stage3.py" <<<"$out" && grep -q "vllm serve" <<<"$out" ;;
     esac
 }
 step "h. ilab check_gpu (1 GPU)" ilab_job check_gpu 1

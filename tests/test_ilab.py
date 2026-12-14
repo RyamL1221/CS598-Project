@@ -361,7 +361,7 @@ def test_unknown_layout_and_stage3_unaffected(tmp_path):
         [_server(x) for x in _vllm_lines(_job_dry_run("stage3", tmp_path, {**env, **extra}))]
         for extra in ({}, {"GG_LAYOUT": "split"})
     )
-    assert plain == split and [s[2] for s in plain] == ["4096"] * 3
+    assert plain == split and [s[2] for s in plain] == ["8192"] * 3
     assert "0.91" not in [s[1] for s in plain]  # the judge overrides are for Stage 2 only
 
 
@@ -371,6 +371,20 @@ def test_stage2_sweep_job_picks_value(tmp_path):
     assert "--set tau=0.8" in out and len(_vllm_lines(out)) == 3
 
 
+def test_stage2_sweep_job_records_the_sweep_for_aggregation(tmp_path):
+    """aggregate_sweep.py only reads runs whose config says which key was swept."""
+    v2 = "helpfulness_path=data/helpfulness/requests_v2.jsonl"
+    for key, value in (("tau", 0.8), ("k", 3)):
+        env = {"SWEEP_KEY": key, "SWEEP_VALUES": f"1 {value}", "SLURM_ARRAY_TASK_ID": "1"}
+        out = _job_dry_run("stage2_sweep", tmp_path, env, ["--set", v2])
+        (py,) = [line for line in out.splitlines() if "run_stage2.py" in line]
+        tokens = shlex.split(py)
+        sets = [tokens[i + 1] for i, t in enumerate(tokens) if t == "--set"]
+        cfg = load_config(ROOT / "configs" / "stage2_ilab.yaml", sets)
+        assert cfg.sweep == {"key": key, "value": value} and getattr(cfg, key) == value
+        assert cfg.helpfulness_path.endswith("requests_v2.jsonl")
+
+
 def test_stage3_job_layout(tmp_path):
     out = _job_dry_run("stage3", tmp_path, {"WARM_START": "1", "STAGE2_RUN": "/r/stage2_x"})
     att, dfn, judge = _vllm_lines(out)
@@ -378,6 +392,11 @@ def test_stage3_job_layout(tmp_path):
     assert "CUDA_VISIBLE_DEVICES=0 " in att and "CUDA_VISIBLE_DEVICES=0 " in dfn
     assert "--enable-lora" in dfn
     assert "CUDA_VISIBLE_DEVICES=1 " in judge and "--enable-lora" not in judge
+    # the context of Stage 2's a6000 layout: a judge call can reach 4.5k tokens at k=5
+    assert [_server(s)[:3] for s in (att, dfn, judge)] == [s[:3] for s in LAYOUTS["a6000"][1:]]
+    env = {"STAGE2_RUN": "/r/s", "GG_PLAYER_MAX_LEN": "6000", "GG_JUDGE_MAX_LEN": "5000"}
+    lengths = [_server(s)[2] for s in _vllm_lines(_job_dry_run("stage3", tmp_path, env))]
+    assert lengths == ["6000", "6000", "5000"]
     (py,) = [line for line in out.splitlines() if "run_stage3.py" in line]
     assert "--warm-start" in py and "judge.base_url=http://127.0.0.1:" in py
     assert "--stage2-run /r/stage2_x" in py

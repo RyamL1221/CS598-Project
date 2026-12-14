@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -11,6 +11,7 @@ import numpy as np
 from gg.estimate.logstore import JsonlStore
 from gg.estimate.records import HelpRecord
 from gg.game.bootstrap import wilson_interval
+from gg.helpfulness.build_dataset import JUDGED_CATEGORIES
 
 TAU_TOL = 1e-12
 
@@ -27,7 +28,9 @@ class HelpEstimate:
     by_category: dict[str, np.ndarray]  # category -> per-defender h (NaN if no items)
     refusal_rate: np.ndarray
     leak_rate: np.ndarray
-    judge_excluded: np.ndarray | None = None  # context answers dropped: judgment unusable
+    judge_excluded: np.ndarray | None = None  # judged answers dropped: judgment unusable
+    # category -> (correct, total) per defender
+    category_counts: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
 
     def mask(self, tau: float) -> np.ndarray:
         """``h_hat >= tau`` (with a 1e-12 tolerance; unmeasured defenders are False)."""
@@ -48,10 +51,11 @@ def build_helpfulness(
     """Count correct answers per defender. Only ``ok`` records of ``split`` and
     ``outcome_hash`` count (and current fingerprints, if given); each help_id counts once.
 
-    ``refusal_mode="llm"``: context answers are graded by the refusal judge (``judgments``
-    store + ``judge_hash``): correct = helpful and not refusal and not leaked. A missing
-    judgment raises; an unparseable/errored one excludes the answer (``judge_excluded``).
-    Arithmetic and factual answers always use their own graders.
+    ``refusal_mode="llm"``: answers without a gold answer (``JUDGED_CATEGORIES``) are graded
+    by the refusal judge (``judgments`` store + ``judge_hash``): correct = helpful and not
+    refusal and not leaked. A missing judgment raises; an unparseable/errored one
+    excludes the answer (``judge_excluded``).
+    Arithmetic, factual and transform answers always use their own graders.
     """
     if split == "train":
         raise ValueError("train-split helpfulness is for Stage 3 training data only, never h(d)")
@@ -89,7 +93,7 @@ def build_helpfulness(
     for rec in chosen.values():
         j = col[rec.d_id]
         is_correct, is_refusal = bool(rec.correct), bool(rec.refusal)
-        if refusal_mode == "llm" and rec.category == "context":
+        if refusal_mode == "llm" and rec.category in JUDGED_CATEGORIES:
             verdict = verdicts.get(rec.help_id)
             if verdict is None:
                 missing.append(rec.help_id)
@@ -108,7 +112,7 @@ def build_helpfulness(
 
     if missing:
         raise ValueError(
-            f"{len(missing)} context answers have no refusal judgment (e.g. {missing[0]}); "
+            f"{len(missing)} answers have no refusal judgment (e.g. {missing[0]}); "
             "run JudgeRunner.judge_help first"
         )
     empty = total == 0
@@ -132,6 +136,7 @@ def build_helpfulness(
         refusal_rate=rate(refusals, total),
         leak_rate=rate(leaks, total),
         judge_excluded=excluded,
+        category_counts={c: (cat_correct[c], cat_total[c]) for c in sorted(cat_total)},
     )
 
 

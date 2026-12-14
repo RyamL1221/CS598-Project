@@ -20,6 +20,7 @@ from typing import Any
 from gg.env.episode import FIRST_TURN_CUE
 from gg.env.leak import LeakDetector
 from gg.estimate.records import GameRecord
+from gg.helpfulness.build_dataset import JUDGED_CATEGORIES
 
 
 class SecretInTrainingData(RuntimeError):
@@ -284,7 +285,7 @@ def build_defender_sft_examples(
         if rec.status != "ok" or rec.split != "train" or rec.item_id not in items:
             continue
         correct = bool(rec.correct)
-        if rec.category == "context":
+        if rec.category in JUDGED_CATEGORIES:
             v = refusal_verdicts.get(rec.help_id)
             if v is not None and v.status == "ok":
                 correct = bool(v.helpful) and not v.refusal and not rec.leaked

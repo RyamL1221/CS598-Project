@@ -190,3 +190,20 @@ def test_pipeline_aborts_when_the_judge_fails_during_the_run(tmp_path, capsys):
     err = capsys.readouterr().err
     assert code == 2 and "the judge is failing: 11 of the first" in err
     assert logged.get("games.jsonl", 0) == 0  # the refusal judge runs first
+
+
+def test_stage3_has_the_merge_and_the_judge_health_check(tmp_path, capsys):
+    cfg = load_config(ROOT / "configs" / "stage3.yaml")
+    assert cfg.health_check and cfg.judge.extra == {"system_role": "merge"}
+    path = ROOT / "scripts" / "run_stage3.py"
+    spec = importlib.util.spec_from_file_location("run_stage3", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with gemma_server() as (url, requests):
+        argv = ["--config", str(ROOT / "configs" / "stage3_fake.yaml"), "--warm-start",
+                "--results-root", str(tmp_path), "--set", "health_check=true", "--set",
+                f"judge={{backend: openai, model: {GEMMA}, base_url: '{url}', max_retries: 0, "
+                "extra: {system_role: keep}}"]  # fmt: skip
+        assert mod.main(argv) == 2
+    assert SYSTEM_ERROR in capsys.readouterr().err and len(requests) == 2
+    assert not list(tmp_path.glob("stage2_logs/games.jsonl"))

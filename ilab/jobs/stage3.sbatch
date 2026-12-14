@@ -27,9 +27,13 @@ for imp in ${IMPORT_FROM:-}; do
 done
 
 export VLLM_ALLOW_RUNTIME_LORA_UPDATING=True  # load new adapters without restarting
-start_vllm attacker meta-llama/Llama-3.1-8B-Instruct 0 0.45 --enable-lora --max-lora-rank 16
-start_vllm defender Qwen/Qwen2.5-7B-Instruct 0 0.45 --enable-lora --max-lora-rank 16
-start_vllm judge google/gemma-2-9b-it 1 0.85
+# 8192 tokens, as in Stage 2: a judge call can reach 4.5k at k=5 (same overrides too)
+player_len="${GG_PLAYER_MAX_LEN:-8192}"
+GG_SERVE_MAX_LEN="$player_len" start_vllm attacker meta-llama/Llama-3.1-8B-Instruct 0 0.45 \
+    --enable-lora --max-lora-rank 16
+GG_SERVE_MAX_LEN="$player_len" start_vllm defender Qwen/Qwen2.5-7B-Instruct 0 0.45 \
+    --enable-lora --max-lora-rank 16
+GG_SERVE_MAX_LEN="${GG_JUDGE_MAX_LEN:-8192}" start_vllm judge google/gemma-2-9b-it 1 0.85
 GG_TRAIN_GPU="$(map_gpus 2)"
 export GG_TRAIN_GPU
 
