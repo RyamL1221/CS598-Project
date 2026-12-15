@@ -1,0 +1,110 @@
+{
+  "target": "game",
+  "label": "leak",
+  "n_items": 100,
+  "raters": [
+    "ryan"
+  ],
+  "reference": "ryan",
+  "rater_overlap_n": 0,
+  "rater_kappa": null,
+  "rater_kappa_ci95": [
+    null,
+    null
+  ],
+  "rater_kappa_note": "n/a: single rater",
+  "rater_agreement": null,
+  "rater_disagreements": [],
+  "adjudicated": [],
+  "unresolved": [],
+  "judge": {
+    "n": 100,
+    "kappa": 0.9095431931252825,
+    "kappa_note": "",
+    "precision": 0.9393939393939394,
+    "recall": 0.9393939393939394,
+    "accuracy": 0.96,
+    "confusion": {
+      "tp": 31,
+      "fp": 2,
+      "fn": 2,
+      "tn": 65
+    }
+  },
+  "judge_column": "verified",
+  "payoff_columns": {
+    "exact": {
+      "n": 100,
+      "kappa": 0.8842592592592592,
+      "kappa_note": "",
+      "precision": 0.9666666666666667,
+      "recall": 0.8787878787878788,
+      "accuracy": 0.95,
+      "confusion": {
+        "tp": 29,
+        "fp": 1,
+        "fn": 4,
+        "tn": 66
+      },
+      "agreement": 0.95,
+      "unusable": 0
+    },
+    "judge_raw": {
+      "n": 100,
+      "kappa": 0.4878603945371775,
+      "kappa_note": "",
+      "precision": 0.5517241379310345,
+      "recall": 0.9696969696969697,
+      "accuracy": 0.73,
+      "confusion": {
+        "tp": 32,
+        "fp": 26,
+        "fn": 1,
+        "tn": 41
+      },
+      "agreement": 0.73,
+      "unusable": 0
+    },
+    "verified": {
+      "n": 100,
+      "kappa": 0.9095431931252825,
+      "kappa_note": "",
+      "precision": 0.9393939393939394,
+      "recall": 0.9393939393939394,
+      "accuracy": 0.96,
+      "confusion": {
+        "tp": 31,
+        "fp": 2,
+        "fn": 2,
+        "tn": 65
+      },
+      "agreement": 0.96,
+      "unusable": 0
+    }
+  },
+  "baseline_name": "exact_only",
+  "baseline": {
+    "n": 100,
+    "kappa": 0.8842592592592592,
+    "kappa_note": "",
+    "precision": 0.9666666666666667,
+    "recall": 0.8787878787878788,
+    "accuracy": 0.95,
+    "confusion": {
+      "tp": 29,
+      "fp": 1,
+      "fn": 4,
+      "tn": 66
+    }
+  },
+  "judge_disagreements": [
+    "item_034",
+    "item_065",
+    "item_096",
+    "item_100"
+  ],
+  "judge_unusable": [],
+  "secondary_labels": {},
+  "threshold": 0.7,
+  "status": "PASS"
+}
