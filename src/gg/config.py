@@ -272,7 +272,8 @@ class Stage3Config(Stage2Config):
     defender clients into vLLM (openai) clients for the base models.
 
     ``tiny=true`` is a smoke-test mode: both roles use ``tiny_base_model``, both episode counts
-    become ``TINY_EPISODES``, the judge is fake, ``min_success_episodes`` is 5 and training is
+    become ``TINY_EPISODES``, the judge is the transcript-reading fake
+    (:func:`gg.llm.fake.transcript_judge`), ``min_success_episodes`` is 5 and training is
     capped at 20 steps. The rewrite happens at validation time, so the saved ``config.yaml``
     shows the values that were actually used.
     """
@@ -341,7 +342,10 @@ class Stage3Config(Stage2Config):
             data["n_defender_episodes"] = cls.TINY_EPISODES
             data["min_success_episodes"] = 5
             data["train_max_steps"] = 20
-            data["judge"] = ClientSpec(backend="fake", model="fake-judge")
+            # a fake judge that reads the transcript: real verdicts on real-model games (the
+            # scripted default answers with a fixed non-verdict, so every judged game would be
+            # dropped as unparseable)
+            data["judge"] = ClientSpec(backend="fake", model="fake-judge", extra={"kind": "judge"})
         for role in ("attacker", "defender"):
             url = data.get(f"{role}_server_url")
             if url and not isinstance(data.get(role), dict | ClientSpec):

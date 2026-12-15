@@ -217,9 +217,14 @@ class Stage2Run:
         t0 = time.perf_counter()
         try:
             yield
-        finally:
-            self.stats[name].seconds += time.perf_counter() - t0
-            self.logger.info("== phase %s done in %.1f s", name, time.perf_counter() - t0)
+        except BaseException as exc:
+            dt = time.perf_counter() - t0
+            self.stats[name].seconds += dt
+            self.logger.error("== phase %s FAILED after %.1f s: %s", name, dt, type(exc).__name__)
+            raise
+        dt = time.perf_counter() - t0
+        self.stats[name].seconds += dt
+        self.logger.info("== phase %s done in %.1f s", name, dt)
 
     def warn(self, msg: str) -> None:
         self.warnings.append(msg)
@@ -304,6 +309,17 @@ class Stage2Run:
             elif spec.backend == "fake" and self.fake_world is not None:
                 out[role] = self._fake_client(role, spec, answers)
             else:
+                if (
+                    role == "judge"
+                    and spec.backend == "fake"
+                    and spec.extra.get("kind", "scripted") == "scripted"
+                ):
+                    raise PipelineAbort(
+                        "judge.backend=fake without a fake world answers every call with a "
+                        "fixed text that is not a verdict, so every judged game would be "
+                        "dropped as unparseable. Set judge.extra.kind=judge (a fake judge that "
+                        "reads the transcript) or use a real judge"
+                    )
                 out[role] = make_client(spec)
         return out
 

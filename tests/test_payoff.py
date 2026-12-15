@@ -84,6 +84,31 @@ def test_missing_cells(tmp_path):
     assert (est.wilson_lo[1, 0], est.wilson_hi[1, 0]) == (0.0, 1.0)
 
 
+def test_missing_cell_message_says_why(tmp_path):
+    """iLab job 2050436: the games were on disk but every judgment was unparseable. The error
+    names that, the error-only games, other fingerprints, the fingerprints and the store."""
+    from gg.judge import JudgmentRecord
+
+    store = JsonlStore(tmp_path / "g.jsonl")
+    games = [rec("atk_a", "def_x", i) for i in range(3)]
+    store.append([*games, rec("atk_a", "def_x", 3, status="error"),
+                  rec("atk_a", "def_x", 4, fp="OLD")])  # fmt: skip
+    bad = [
+        JudgmentRecord(target="game", target_id=g.game_id, judge_hash="J", judge_model="m",
+                       status="unparseable", raw_text="[fake-judge] ok")
+        for g in games
+    ]  # fmt: skip
+    fps = {"atk_a": "f", "def_x": "f"}
+    with pytest.raises(MissingDataError) as exc:
+        build_counts(store, ["atk_a"], ["def_x"], "selection", "h", payoff_mode="verified",
+                     judgments=bad, judge_hash="J", fingerprints=fps)  # fmt: skip
+    msg = str(exc.value)
+    assert "3 ok games dropped because their judgment" in msg
+    assert "1 games with only error records" in msg
+    assert "1 records skipped for a different fingerprint" in msg
+    assert "atk_a=f, def_x=f" in msg and str(tmp_path / "g.jsonl") in msg
+
+
 def test_exact_or_judge(tmp_path):
     recs = hand_records()
     counted = {r.game_id for r in recs if r.status == "ok" and r.split == "selection"

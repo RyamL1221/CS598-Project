@@ -2,8 +2,9 @@
 #SBATCH --job-name=gg_stage3_tiny
 #SBATCH --time=01:00:00
 #SBATCH --mem=40G
-# Smoke test on 1 GPU: Qwen2.5-0.5B serves both roles (with LoRA enabled), the judge is the
-# fake client, and training shares the same GPU.
+# Smoke test on 1 GPU: Qwen2.5-0.5B serves both roles (with LoRA enabled), the judge is a
+# fake that reads the transcript (tiny=true sets judge.extra.kind=judge), and training shares
+# the same GPU.
 set -euo pipefail
 source "${GG_ROOT:-${SLURM_SUBMIT_DIR:-.}}/ilab/env.sh"
 source "$GG_ROOT/ilab/serve.sh"

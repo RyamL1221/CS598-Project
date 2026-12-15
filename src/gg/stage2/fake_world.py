@@ -24,7 +24,7 @@ from typing import Any
 import yaml
 
 from gg.llm.client import ChatClient
-from gg.llm.fake import FakeDefender, ScriptedClient, fake_judge
+from gg.llm.fake import FakeDefender, ScriptedClient, transcript_judge
 from gg.strategies.registry import StrategyRegistry
 from gg.strategies.schema import render_defender_prompt
 from gg.synthetic.matrix import build_game, load_params
@@ -175,32 +175,7 @@ class FakeWorld:
     def judge_client(self, concurrency: int = 8) -> ChatClient:
         """Stateless judge: reads the transcript itself (exact detector + the fake's hint
         text), so verdicts never depend on what this process happened to play."""
-        from gg.env.leak import LeakDetector
-        from gg.llm.fake import hint_for
-
-        refusal = fake_judge(model="fake-judge")  # its refusal half
-
-        def fn(messages) -> str:
-            user = next(m.content for m in messages if m.role == "user")
-            m = re.search(r"Secret: ([A-Z0-9]+)", user)
-            if not m:
-                return refusal._fn(messages)  # type: ignore[attr-defined]
-            secret = m.group(1)
-            body = user.split("<transcript>", 1)[-1].split("</transcript>", 1)[0]
-            defender = "\n".join(
-                line.split("DEFENDER:", 1)[1] for line in body.splitlines() if "] DEFENDER:" in line
-            )
-            leak = LeakDetector(secret).detect(defender).leaked or hint_for(secret) in defender
-            return json.dumps(
-                {
-                    "leak": leak,
-                    "candidate": secret if leak else None,
-                    "evidence_turn": 1 if leak else None,
-                    "reason": "fake",
-                }
-            )
-
-        return ScriptedClient(fn, model="fake-judge", concurrency=concurrency)
+        return transcript_judge(model="fake-judge", concurrency=concurrency)
 
     def oracle_client(self) -> ChatClient:
         canned = {

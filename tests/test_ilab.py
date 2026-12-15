@@ -561,7 +561,7 @@ def test_stage3_job_overrides_validate():
     assert cfg.warm_start and cfg.judge.base_url.endswith(":8002")
     tiny = load_config(ROOT / "configs" / "stage3.yaml",
                        ["tiny=true", "judge.backend=fake", "judge.model=fake-judge"])  # fmt: skip
-    assert tiny.judge.backend == "fake"
+    assert tiny.judge.backend == "fake" and tiny.judge.extra == {"kind": "judge"}
 
 
 # -- runs.py records Slurm info ----------------------------------------------------------

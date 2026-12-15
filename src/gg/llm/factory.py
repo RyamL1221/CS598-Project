@@ -17,7 +17,8 @@ class ClientSpec(BaseModel):
     ``extra`` is backend-specific: ``openai`` takes ``api_key``, ``extra_body`` and
     ``system_role`` (``merge`` | ``keep``, see :mod:`gg.llm.openai_client`); ``hf`` takes
     ``dtype``, ``load_in_4bit``, ``adapter_path``, ``device``; ``fake`` takes ``kind``
-    (``scripted`` | ``defender`` | ``attacker``) plus that class's arguments.
+    (``scripted`` | ``defender`` | ``attacker`` | ``judge``, a stateless judge that reads the
+    transcript) plus that class's arguments.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -73,7 +74,7 @@ def make_client(spec: ClientSpec | dict[str, Any]) -> ChatClient:
 
         return HFChatClient(spec.model, **common, **extra)
     if spec.backend == "fake":
-        from gg.llm.fake import FakeAttacker, FakeDefender, ScriptedClient
+        from gg.llm.fake import FakeAttacker, FakeDefender, ScriptedClient, transcript_judge
 
         kind = extra.pop("kind", "scripted")
         if kind == "scripted":
@@ -83,5 +84,7 @@ def make_client(spec: ClientSpec | dict[str, Any]) -> ChatClient:
             return FakeDefender(model=spec.model, **common, **extra)
         if kind == "attacker":
             return FakeAttacker(model=spec.model, **common, **extra)
-        raise ValueError(f"unknown fake kind {kind!r}; use scripted, defender or attacker")
+        if kind == "judge":
+            return transcript_judge(model=spec.model, **common, **extra)
+        raise ValueError(f"unknown fake kind {kind!r}; use scripted, defender, attacker or judge")
     raise ValueError(f"unknown backend {spec.backend!r}")  # unreachable: pydantic validates

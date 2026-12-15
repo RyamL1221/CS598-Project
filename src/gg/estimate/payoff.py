@@ -154,6 +154,7 @@ def build_counts(
     records = store.load() if isinstance(store, JsonlStore) else list(store)
     ok_games: dict[str, GameRecord] = {}
     error_games: dict[str, GameRecord] = {}
+    other_fp = np.zeros((m, n), dtype=np.int64)  # records skipped for a different fingerprint
     for rec in records:
         if rec.split != split or rec.outcome_hash != outcome_hash:
             continue
@@ -164,6 +165,7 @@ def build_counts(
             fingerprints.get(rec.a_id) != rec.a_fingerprint
             or fingerprints.get(rec.d_id) != rec.d_fingerprint
         ):
+            other_fp[i, j] += 1
             continue
         max_idx[i, j] = max(max_idx[i, j], rec.game_idx)
         if rec.status == "ok":
@@ -210,9 +212,21 @@ def build_counts(
     empty = trials == 0
     if empty.any() and not allow_missing:
         i, j = map(int, np.argwhere(empty)[0])
+        a, d = a_ids[i], d_ids[j]
+        fps = (
+            "no fingerprint filter"
+            if fingerprints is None
+            else f"fingerprints {a}={fingerprints.get(a)}, {d}={fingerprints.get(d)}"
+        )
+        where = store.path if isinstance(store, JsonlStore) else f"{len(records)} records"
         raise MissingDataError(
-            f"cell ({a_ids[i]}, {d_ids[j]}) has no ok games for split={split!r}, "
-            f"outcome_hash={outcome_hash!r} ({int(empty.sum())} empty cells)"
+            f"cell ({a}, {d}) has no usable ok games for split={split!r}, "
+            f"outcome_hash={outcome_hash!r} ({int(empty.sum())} empty cells). In the empty "
+            f"cells: {int(judge_excluded[empty].sum())} ok games dropped because their "
+            f"judgment (payoff_mode={payoff_mode!r}) is unparseable or errored, "
+            f"{int(errors[empty].sum())} games with only error records, "
+            f"{int(other_fp[empty].sum())} records skipped for a different fingerprint. "
+            f"Looked up {fps}; store {where}"
         )
     safe = np.where(empty, 1, trials)
     U_hat = np.where(empty, np.nan, leaks / safe)
