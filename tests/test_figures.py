@@ -254,3 +254,21 @@ def test_heldout_flags_and_kappa_helpers():
     assert 0 < lo < S.kappa_from_confusion(30, 5, 5, 60) < hi <= 1
     lo, hi = S.diff_ci_independent(0.2, [0.1, 0.3], 0.5, [0.4, 0.6])
     assert lo < 0.3 < hi and hi - lo == pytest.approx(2 * np.hypot(0.1, 0.1))
+
+
+def test_fake_judge_alone_is_a_caveat_not_fake_data(tmp_path):
+    """Stage 3 tiny plays real models with a fake judge: not "FAKE DATA", but a caveat."""
+    import yaml
+
+    real = {"attacker": {"backend": "openai", "model": "m"},
+            "defender": {"backend": "openai", "model": "m"},
+            "judge": {"backend": "openai", "model": "j"}}  # fmt: skip
+    tiny = dict(real, judge={"backend": "fake", "model": "fake-judge", "extra": {"kind": "judge"}})
+    for name, cfg in (("s2", real), ("s3", tiny), ("fw", dict(real, fake_world={"seed": 0}))):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "config.yaml").write_text(yaml.safe_dump(cfg))
+    cav = S.caveats(S.Inputs(stage2=tmp_path / "s2", stage3=tmp_path / "s3"))
+    assert not any(c.startswith("FAKE") for c in cav)
+    assert any(c.startswith("stage3: the leak/refusal judge is a fake (judge)") for c in cav)
+    cav = S.caveats(S.Inputs(stage2=tmp_path / "fw", stage3=tmp_path / "s3"))
+    assert cav[0].startswith("FAKE DATA")

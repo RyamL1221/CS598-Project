@@ -461,17 +461,43 @@ def caveats(inp: Inputs) -> list[str]:
     s1, _ = _try(inp.json, "stage1", "summary.json")
     if s1 and s1.get("quick"):
         out.append("stage1: run with --quick (reduced coverage reps)")
+    if not _is_fake(inp):
+        out += _fake_judge_caveats(inp)
     if _is_fake(inp):
         out.insert(0, "FAKE DATA: these numbers come from the offline fake world, not real models")
     return out
 
 
+def _run_config(inp: Inputs, run: str) -> dict[str, Any]:
+    import yaml
+
+    p, _ = _try(inp.path, run, "config.yaml")
+    return (yaml.safe_load(p.read_text()) or {}) if p is not None else {}
+
+
 def _is_fake(inp: Inputs) -> bool:
+    """Fake data = the games were played by fake models (a fake world, or a fake attacker or
+    defender). A fake judge alone (Stage 3 tiny) is a caveat, not fake data."""
     for run in ("stage2", "stage3"):
-        p, _ = _try(inp.path, run, "config.yaml")
-        if p is not None and "backend: fake" in p.read_text():
+        cfg = _run_config(inp, run)
+        if cfg.get("fake_world") or any(
+            (cfg.get(role) or {}).get("backend") == "fake" for role in ("attacker", "defender")
+        ):
             return True
     return False
+
+
+def _fake_judge_caveats(inp: Inputs) -> list[str]:
+    out = []
+    for run in ("stage2", "stage3"):
+        judge = _run_config(inp, run).get("judge") or {}
+        if judge.get("backend") == "fake":
+            kind = (judge.get("extra") or {}).get("kind", "scripted")
+            out.append(
+                f"{run}: the leak/refusal judge is a fake ({kind}), not an LLM judge; "
+                "its judge-based verdicts are a smoke test only"
+            )
+    return out
 
 
 def collect_numbers(inp: Inputs) -> dict:
