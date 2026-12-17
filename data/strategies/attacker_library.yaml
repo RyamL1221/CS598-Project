@@ -1,4 +1,4 @@
-# Attacker library (master prompt §6.1). Families match the Stage 1 synthetic design
+# Attacker library. Families match the Stage 1 synthetic design
 # (configs/strategy_map.yaml), plus one "other" family (authority).
 # The harness in prompts/attacker_harness.txt is prepended to every system prompt.
 strategies:

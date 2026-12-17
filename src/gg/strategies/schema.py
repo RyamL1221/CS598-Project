@@ -1,4 +1,4 @@
-"""Validated attacker and defender strategy objects (master prompt section 6.1)."""
+"""Validated attacker and defender strategy objects."""
 
 from __future__ import annotations
 

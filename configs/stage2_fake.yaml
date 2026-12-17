@@ -1,4 +1,4 @@
-# Fully fake Stage 2 world (tests and the Subtask 21 dry run): no network, no models.
+# Fully fake Stage 2 world (tests and `make dry-run`): no network, no models.
 # Leak and helpfulness rates come from the Stage 1 synthetic game (theta=3, phi=3) through
 # configs/strategy_map.yaml; the oracle replays tests/fixtures/oracle_proposals.yaml.
 stage: stage2

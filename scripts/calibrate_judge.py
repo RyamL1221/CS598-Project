@@ -16,7 +16,7 @@
     python scripts/calibrate_judge.py score --dir data/judge_calibration/pilot1 \
         [--adjudication data/judge_calibration/pilot1/adjudicated.csv]
 
-score exits 0 on PASS (the verified column's κ ≥ 0.7) and 1 on FAIL. If it fails in R1, run
+score exits 0 on PASS (the verified column's κ ≥ 0.7) and 1 on FAIL. If it fails, run
 Stage 2 with --set payoff_mode=exact.
 """
 

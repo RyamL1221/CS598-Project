@@ -1,4 +1,4 @@
-"""Fine-tuning best-response oracles (master prompt §7.1–7.2), one per role.
+"""Fine-tuning best-response oracles, one per role.
 
 Attacker: self-play rollouts against y_t (train split) → rejection-sampled SFT data with the
 generic tuned-attacker prompt → LoRA in a subprocess → load into vLLM → ``atk_ft_r{t}``.

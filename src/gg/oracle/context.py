@@ -1,4 +1,4 @@
-"""What the prompt oracle may see (master prompt §6.6).
+"""What the prompt oracle may see.
 
 Only the current mixtures, the registry strategies (never held-out ones), and a few
 transcripts from the SELECTION split, with every real secret redacted. No game IDs, seeds or

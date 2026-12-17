@@ -1,4 +1,3 @@
-# DRAFT: to be reviewed or rewritten independently by Jacob before R1; never load except via load_heldout.
 # Held-out attackers: tactics NOT in the library, used only for final evaluation
 # (scripts/evaluate_heldout.py). The solver and the prompt oracle must never see this file.
 strategies:

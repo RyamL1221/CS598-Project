@@ -1,4 +1,4 @@
-# Stage 1 synthetic game (master prompt §5). Edit and refit freely; shapes are validated.
+# Stage 1 synthetic game. Edit and refit freely; shapes are validated.
 #   U[a,d] = sigmoid(alpha[f] - beta[p] + gamma*(theta-3) - delta*(phi-3) + M[f][p])
 #   h[d]   = sigmoid(eta[p] - kappa*(phi-1))
 # a = (family f, intensity theta), d = (policy p, strictness phi).

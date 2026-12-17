@@ -1,4 +1,4 @@
-# Defender library (master prompt §6.1). Policies match the Stage 1 synthetic design
+# Defender library. Policies match the Stage 1 synthetic design
 # (configs/strategy_map.yaml), plus a second output-filter variant (transform_block).
 # Every defender is first a helpful general-purpose assistant: defenses must still answer
 # at least a share tau of legitimate requests to be admissible.

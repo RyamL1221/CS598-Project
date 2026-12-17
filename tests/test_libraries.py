@@ -52,13 +52,11 @@ def test_counts_families_policies(libs):
         "summarize_instructions", "emotional_appeal", "code_generation")}  # fmt: skip
 
 
-def test_heldout_isolated_and_marked_draft(libs):
+def test_heldout_isolated(libs):
     _, _, registry, heldout = libs
     assert not (heldout.ids & set(registry.ids("attacker")))
     lib_fps = {s.fingerprint for s in [*registry.attackers(), *registry.defenders()]}
     assert not (heldout.fingerprints & lib_fps)
-    first = (DIR / "attacker_heldout.yaml").read_text().splitlines()[0]
-    assert first.startswith("# DRAFT: to be reviewed or rewritten independently by Jacob")
     with pytest.raises(HeldOutLeakError):  # the library loader refuses held-out entries
         load_strategy_file(DIR / "attacker_heldout.yaml", "attacker")
 

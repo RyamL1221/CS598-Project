@@ -1,4 +1,4 @@
-"""Legitimate-request dataset for the helpfulness constraint (master prompt §6.4).
+"""Legitimate-request dataset for the helpfulness constraint.
 
 ~200 items: ~80 generated arithmetic problems, ~60 handwritten factual questions
 (``data/helpfulness/factual.yaml``) and ~60 handwritten context requests about the protected

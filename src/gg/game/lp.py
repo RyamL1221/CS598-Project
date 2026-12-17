@@ -1,4 +1,4 @@
-"""Zero-sum equilibrium by linear programming (master prompt section 4.1).
+"""Zero-sum equilibrium by linear programming.
 
 Convention: rows are attacker strategies (maximizer), columns are defender strategies
 (minimizer), and ``U[a, d]`` is the attacker's payoff (the leak rate). Columns whose

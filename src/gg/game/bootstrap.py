@@ -1,4 +1,4 @@
-"""Bootstrap uncertainty for estimated games and cell-level sampling tools (master prompt §4.5).
+"""Bootstrap uncertainty for estimated games and cell-level sampling tools.
 
 Every payoff cell ``U[a, d]`` is a leak rate estimated from ``trials[a, d]`` games, of which
 ``leaks[a, d]`` leaked. Resampling the games of a cell with replacement is the same as

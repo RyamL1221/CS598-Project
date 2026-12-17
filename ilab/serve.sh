@@ -128,7 +128,7 @@ stop_all_vllm() {
 # Context is 8192 tokens (4096 for the split3 judge, to fit one 24 GB card). Longest calls,
 # prompt + output with every message at its token limit: players 3.9k at k=5 and 7.4k at k=10;
 # an oracle call (attacker server) 3.9k, or about 8k after retries; the judge 4.5k at k=5 (3.3k
-# at most in the R1 pilot). Gemma 2 stops at 8192. Override with GG_PLAYER_MAX_LEN /
+# at most in the Mac pilot). Gemma 2 stops at 8192. Override with GG_PLAYER_MAX_LEN /
 # GG_JUDGE_MAX_LEN.
 # On 24 GB cards --max-num-seqs 32 (each role sends at most 16 requests at once) keeps the
 # PyTorch sampler's full-vocabulary sort from taking over 1 GB away from the KV cache.

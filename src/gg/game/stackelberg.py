@@ -1,4 +1,4 @@
-"""Stackelberg commitment: the defender leads, attackers follow (master prompt section 4.4).
+"""Stackelberg commitment: the defender leads, attackers follow.
 
 Convention as elsewhere: rows are attacker strategies (the follower), columns are defender
 strategies (the leader), and the leader may only mix over admissible columns.

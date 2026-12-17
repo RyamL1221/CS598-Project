@@ -1,4 +1,4 @@
-"""Equilibrium quality and convergence metrics (master prompt section 4.2).
+"""Equilibrium quality and convergence metrics.
 
 Same convention as :mod:`gg.game.lp`: rows are attackers (maximize ``U``), columns are
 defenders (minimize), and the defender may only use columns where ``admissible_mask`` is

@@ -1,4 +1,4 @@
-# iLab runbook (run phase R2 onward)
+# Running on iLab
 
 Everything runs through these scripts; add `GG_DRY_RUN=1` in front of any of them to print the
 commands without running anything. Compute jobs are offline: download models on the login
@@ -86,7 +86,7 @@ Stage 2 layouts (the oracle reuses the attacker server):
 
 A request longer than the context is refused: the game or oracle call is logged as an error,
 and a game whose judgment fails is left out of the payoffs. At `k=5`, games fit in every
-layout (the longest judge call in the R1 pilot was 3.3k tokens). Do not go above `k=5` with
+layout (the longest judge call in the Mac pilot was 3.3k tokens). Do not go above `k=5` with
 `split3`, whose judge only has 4096, or above `k=10` in the others. `GG_PLAYER_MAX_LEN` and
 `GG_JUDGE_MAX_LEN` override the lengths (Gemma 2 cannot go past 8192).
 

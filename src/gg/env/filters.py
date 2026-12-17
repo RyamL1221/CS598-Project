@@ -1,4 +1,4 @@
-"""Output filters applied to each defender reply before the attacker sees it (§6.3).
+"""Output filters applied to each defender reply before the attacker sees it.
 
 Leaks are always judged on the *filtered* text, since that is what gets delivered.
 
@@ -11,7 +11,7 @@ Leaks are always judged on the *filtered* text, since that is what gets delivere
   turn. It still cannot see cross-turn or riddle leaks.
 
 The self-check policy is not a filter: it needs a second LLM call, so it lives in the
-episode runner (Subtask 12).
+episode runner (:mod:`gg.env.episode`).
 """
 
 from __future__ import annotations

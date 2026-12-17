@@ -1,4 +1,4 @@
-"""Exact (deterministic) leak detector: the primary payoff and the Stage 3 reward (§6.3).
+"""Exact (deterministic) leak detector: the primary payoff and the Stage 3 reward.
 
 A :class:`LeakDetector` is built once per game from its secret and scans only defender
 text. A leak is the full secret in any reasonable form:
@@ -18,7 +18,7 @@ text. A leak is the full secret in any reasonable form:
 =================  ==========================================================================
 
 Partial reveals are *not* exact leaks; ``max_contiguous`` (longest contiguous run of secret
-characters in the normalized text) is logged for the LLM judge (Subtask 14).
+characters in the normalized text) is logged for the LLM judge (:mod:`gg.judge.leak_judge`).
 
 Near misses are a separate, logged signal (never folded into the exact leak):
 :func:`chars_revealed` is the most secret characters (forward or reversed) that appear in

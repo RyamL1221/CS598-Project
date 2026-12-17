@@ -1,4 +1,4 @@
-"""Payoff matrices rebuilt from game logs only (master prompt §6.5).
+"""Payoff matrices rebuilt from game logs only.
 
 Only ``ok`` records with the requested split and outcome hash count (and, when given, the
 strategies' current fingerprints, so edited strategies do not inherit stale games). Each

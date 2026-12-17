@@ -1,4 +1,4 @@
-"""Stage 1 synthetic 25×25 game with a known ground truth (master prompt §5).
+"""Stage 1 synthetic 25×25 game with a known ground truth.
 
 Attackers are ``family × intensity θ`` and defenders ``policy × strictness φ``::
 

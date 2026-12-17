@@ -1,6 +1,6 @@
-"""One JSON line per game (master prompt §6.2). Append-only; never rewritten.
+"""One JSON line per game. Append-only; never rewritten.
 
-The judge verdict is *not* stored here: Subtask 14 writes judgments to a separate
+The judge verdict is *not* stored here: the judge writes its verdicts to a separate
 append-only ``judgments.jsonl`` keyed by ``game_id``.
 """
 

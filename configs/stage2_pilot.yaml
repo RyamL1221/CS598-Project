@@ -1,4 +1,4 @@
-# R1 Mac pilot on Ollama (ollama pull llama3.1:8b qwen2.5:7b gemma2:9b). ~30-60 minutes.
+# Mac pilot on Ollama (ollama pull llama3.1:8b qwen2.5:7b gemma2:9b). ~30-60 minutes.
 # Measures latency, tokens, leak-rate spread, attacker refusals and judge parse rate, and
 # projects the full iLab run (pilot.json). No oracle, no evaluation, no held-out attacks.
 stage: stage2

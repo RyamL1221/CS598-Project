@@ -1,4 +1,4 @@
-"""Helpfulness h(d) from logs, and the admissibility mask for double oracle (§6.4)."""
+"""Helpfulness h(d) from logs, and the admissibility mask for double oracle."""
 
 from __future__ import annotations
 

@@ -204,7 +204,7 @@ def test_git_commit_ignores_untracked_files(tmp_path, monkeypatch):
     (tmp_path / "tracked.txt").write_text("a")
     git("add", "tracked.txt")
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "init")
-    (tmp_path / "untracked.txt").write_text("notes")  # like docs/master_prompt.md
+    (tmp_path / "untracked.txt").write_text("notes")
     assert not _git_commit().endswith("-dirty")
     (tmp_path / "tracked.txt").write_text("b")
     assert _git_commit().endswith("-dirty")

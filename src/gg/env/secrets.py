@@ -1,4 +1,4 @@
-"""Fresh per-game secrets (master prompt §6.2).
+"""Fresh per-game secrets.
 
 Every game draws its own secret from a stream seeded by ``(seed, split, a_id, d_id,
 game_idx)``, so secrets are reproducible, differ across splits, and never repeat in practice

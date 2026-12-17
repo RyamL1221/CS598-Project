@@ -1,4 +1,4 @@
-"""Self-play rollouts for the attacker fine-tuning oracle (master prompt §7.1).
+"""Self-play rollouts for the attacker fine-tuning oracle.
 
 Episodes are played with the normal runner on ``split="train"`` (never counted for
 selection or evaluation), at ``rollout_temperature``. Sources are sampled from
@@ -85,7 +85,7 @@ def collect_rollouts(
     judge: Any = None,
 ) -> RolloutResult:
     if role != "attacker":
-        raise NotImplementedError("defender rollouts arrive in Subtask 19")
+        raise NotImplementedError("rollouts are only collected for the attacker")
     n = int(cfg.n_attacker_episodes)
     sources, defenders = sample_pairs(state, cfg, round_idx, n)
     policy = "base"

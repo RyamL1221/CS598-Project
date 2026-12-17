@@ -1,4 +1,4 @@
-"""Strategy registry with structural held-out isolation (master prompt sections 6.1, 10).
+"""Strategy registry with structural held-out isolation.
 
 Solver-visible strategies live in a :class:`StrategyRegistry`. Held-out attackers live in a
 separate :class:`HeldOutSet` that only :func:`load_heldout` can build, from a path the caller

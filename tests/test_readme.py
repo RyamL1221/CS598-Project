@@ -10,7 +10,7 @@ from gg.analysis.presentation import FIGURES
 from gg.config_check import check_config_file
 
 ROOT = Path(__file__).resolve().parents[1]
-README = (ROOT / "README.md").read_text()
+README = (ROOT / "README.md").read_text(encoding="utf-8")
 # paths the README names as outputs or placeholders, created by the runs themselves
 GENERATED = ("data/judge_calibration/",)
 
@@ -28,25 +28,22 @@ def _paths(prefix_re: str) -> set[str]:
 
 
 def test_readme_is_substantial():
-    assert 150 <= len(README.splitlines()) <= 400
+    assert 150 <= len(README.splitlines()) <= 300
     for heading in (
-        "Professor's feedback",
-        "Hypotheses",
         "Install",
         "Quickstart",
-        "R1",
-        "R2",
-        "R3",
-        "R4",
-        "R5",
+        "Repository layout",
+        "Reproducing the experiments",
+        "Hypotheses",
+        "Where each method is implemented",
         "Outputs",
         "Reproducibility",
         "Configs",
         "Testing",
-        "Troubleshooting",
         "Scope and safety",
+        "Terms",
     ):
-        assert heading in README, heading
+        assert f"## {heading}" in README, heading
 
 
 @pytest.mark.parametrize("path", sorted(_paths("scripts")))
@@ -83,7 +80,7 @@ def test_figure_names_exist():
 
 def test_every_script_is_documented_somewhere():
     """Each entry point is either in the README or in ilab/README.md."""
-    docs = README + (ROOT / "ilab" / "README.md").read_text()
+    docs = README + (ROOT / "ilab" / "README.md").read_text(encoding="utf-8")
     for s in sorted((ROOT / "scripts").glob("*.py")) + [ROOT / "scripts" / "dry_run.sh"]:
         mentioned = f"scripts/{s.name}" in docs or s.stem in docs
         assert mentioned or s.name in {

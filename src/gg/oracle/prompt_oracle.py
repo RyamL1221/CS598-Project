@@ -1,4 +1,4 @@
-"""LLM best-response oracles for double oracle (master prompt §6.6).
+"""LLM best-response oracles for double oracle.
 
 Each call: build a redacted selection-split context, ask the oracle LLM for ``oracle_m`` new
 strategies, validate and register them, pre-screen them with a few selection games (and,

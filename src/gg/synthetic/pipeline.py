@@ -1,4 +1,4 @@
-"""Stage 1 validation pipeline on the synthetic game (master prompt §5).
+"""Stage 1 validation pipeline on the synthetic game.
 
 Every step writes into the run directory; :func:`run_pipeline` returns the summary dict and
 the list of checks. ``scripts/run_stage1.py`` is a thin wrapper around it.

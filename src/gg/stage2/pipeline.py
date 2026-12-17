@@ -1,4 +1,4 @@
-"""Stage 2: the full experimental protocol (master prompt §6.7).
+"""Stage 2: the full experimental protocol.
 
 Selection split: helpfulness → admissible defenders → double oracle (prompt oracles,
 CI-based eps, judge) → adaptive refinement → freeze. Evaluation split (fresh secrets, no

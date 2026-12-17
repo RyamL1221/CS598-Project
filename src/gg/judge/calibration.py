@@ -1,4 +1,4 @@
-"""Hand-rating calibration of the LLM judges (master prompt §6.3).
+"""Hand-rating calibration of the LLM judges.
 
 ``export`` writes a blind, stratified packet for two raters; ``score`` computes rater-rater
 Cohen's κ, forms a consensus (adjudicating disagreements), and scores the judge (and the

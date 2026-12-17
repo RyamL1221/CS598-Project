@@ -5,7 +5,7 @@
         --base-url http://$NODE:8001
     python scripts/llm_smoke.py --backend fake --model echo      # no network
 
-Exits non-zero on any failure. Used in run phases R1 (Mac) and R2 (iLab).
+Exits non-zero on any failure. Run it before the Mac pilot and on iLab.
 """
 
 from __future__ import annotations

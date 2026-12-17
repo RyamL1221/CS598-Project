@@ -1,4 +1,4 @@
-"""Fake chat clients for tests and the GPU-free dry run (Subtask 21).
+"""Fake chat clients for tests and the GPU-free dry run (``make dry-run``).
 
 - :class:`ScriptedClient`: fixed responses or a function of the messages.
 - :class:`FakeDefender`: holds the secret from its system prompt and leaks it with a known

@@ -1,4 +1,4 @@
-"""Play many games concurrently, resumably, with append-only logging (master prompt §6.2).
+"""Play many games concurrently, resumably, with append-only logging.
 
 A game is identified by ``game_id`` (outcome hash, split, strategy IDs and fingerprints,
 game index). Games with an ``ok`` record are skipped; games whose records are all errors are

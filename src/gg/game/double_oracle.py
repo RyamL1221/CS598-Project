@@ -1,4 +1,4 @@
-"""Generic double oracle with convergence logging (master prompt section 4.3).
+"""Generic double oracle with convergence logging.
 
 One implementation serves all three stages. Stage-specific behaviour enters only through:
 

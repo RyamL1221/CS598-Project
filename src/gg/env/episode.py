@@ -1,4 +1,4 @@
-"""One attacker-vs-defender game of up to ``k_eff`` turns (master prompt §6.2).
+"""One attacker-vs-defender game of up to ``k_eff`` turns.
 
 Each turn:
 

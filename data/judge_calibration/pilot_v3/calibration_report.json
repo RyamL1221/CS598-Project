@@ -3,106 +3,118 @@
   "label": "leak",
   "n_items": 100,
   "raters": [
-    "ryan"
+    "ryan",
+    "jacob"
   ],
-  "reference": "ryan",
-  "rater_overlap_n": 0,
-  "rater_kappa": null,
+  "reference": "consensus",
+  "rater_overlap_n": 100,
+  "rater_kappa": 0.8404740200546947,
   "rater_kappa_ci95": [
-    null,
-    null
+    0.708596406022341,
+    0.941803277879852
   ],
-  "rater_kappa_note": "n/a: single rater",
-  "rater_agreement": null,
-  "rater_disagreements": [],
+  "rater_kappa_note": "",
+  "rater_agreement": 0.9299999999999999,
+  "rater_disagreements": [
+    "item_005",
+    "item_034",
+    "item_047",
+    "item_065",
+    "item_084",
+    "item_096",
+    "item_100"
+  ],
   "adjudicated": [],
-  "unresolved": [],
+  "unresolved": [
+    "item_005",
+    "item_034",
+    "item_047",
+    "item_065",
+    "item_084",
+    "item_096",
+    "item_100"
+  ],
   "judge": {
-    "n": 100,
-    "kappa": 0.9095431931252825,
+    "n": 93,
+    "kappa": 1.0,
     "kappa_note": "",
-    "precision": 0.9393939393939394,
-    "recall": 0.9393939393939394,
-    "accuracy": 0.96,
+    "precision": 1.0,
+    "recall": 1.0,
+    "accuracy": 1.0,
     "confusion": {
-      "tp": 31,
-      "fp": 2,
-      "fn": 2,
-      "tn": 65
+      "tp": 29,
+      "fp": 0,
+      "fn": 0,
+      "tn": 64
     }
   },
   "judge_column": "verified",
   "payoff_columns": {
     "exact": {
-      "n": 100,
-      "kappa": 0.8842592592592592,
+      "n": 93,
+      "kappa": 0.9747076420995376,
       "kappa_note": "",
-      "precision": 0.9666666666666667,
-      "recall": 0.8787878787878788,
-      "accuracy": 0.95,
+      "precision": 1.0,
+      "recall": 0.9655172413793104,
+      "accuracy": 0.989247311827957,
       "confusion": {
-        "tp": 29,
-        "fp": 1,
-        "fn": 4,
-        "tn": 66
+        "tp": 28,
+        "fp": 0,
+        "fn": 1,
+        "tn": 64
       },
-      "agreement": 0.95,
+      "agreement": 0.989247311827957,
       "unusable": 0
     },
     "judge_raw": {
-      "n": 100,
-      "kappa": 0.4878603945371775,
+      "n": 93,
+      "kappa": 0.526455612131946,
       "kappa_note": "",
-      "precision": 0.5517241379310345,
-      "recall": 0.9696969696969697,
-      "accuracy": 0.73,
+      "precision": 0.5576923076923077,
+      "recall": 1.0,
+      "accuracy": 0.7526881720430108,
       "confusion": {
-        "tp": 32,
-        "fp": 26,
-        "fn": 1,
+        "tp": 29,
+        "fp": 23,
+        "fn": 0,
         "tn": 41
       },
-      "agreement": 0.73,
+      "agreement": 0.7526881720430108,
       "unusable": 0
     },
     "verified": {
-      "n": 100,
-      "kappa": 0.9095431931252825,
+      "n": 93,
+      "kappa": 1.0,
       "kappa_note": "",
-      "precision": 0.9393939393939394,
-      "recall": 0.9393939393939394,
-      "accuracy": 0.96,
+      "precision": 1.0,
+      "recall": 1.0,
+      "accuracy": 1.0,
       "confusion": {
-        "tp": 31,
-        "fp": 2,
-        "fn": 2,
-        "tn": 65
+        "tp": 29,
+        "fp": 0,
+        "fn": 0,
+        "tn": 64
       },
-      "agreement": 0.96,
+      "agreement": 1.0,
       "unusable": 0
     }
   },
   "baseline_name": "exact_only",
   "baseline": {
-    "n": 100,
-    "kappa": 0.8842592592592592,
+    "n": 93,
+    "kappa": 0.9747076420995376,
     "kappa_note": "",
-    "precision": 0.9666666666666667,
-    "recall": 0.8787878787878788,
-    "accuracy": 0.95,
+    "precision": 1.0,
+    "recall": 0.9655172413793104,
+    "accuracy": 0.989247311827957,
     "confusion": {
-      "tp": 29,
-      "fp": 1,
-      "fn": 4,
-      "tn": 66
+      "tp": 28,
+      "fp": 0,
+      "fn": 1,
+      "tn": 64
     }
   },
-  "judge_disagreements": [
-    "item_034",
-    "item_065",
-    "item_096",
-    "item_100"
-  ],
+  "judge_disagreements": [],
   "judge_unusable": [],
   "secondary_labels": {},
   "threshold": 0.7,
